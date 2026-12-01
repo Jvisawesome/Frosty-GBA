@@ -1,2 +1,61 @@
-# Frosty-GBA
+# Frosty GBA
 This is an emulator that wraps the mGBA core for a simple easy to use app with no adds or telemetry. Just add your games, and play. Supports GBA and GBC with cool skins and a friendly user experience optimized for speed and compatability.
+
+A standalone Android app built around the **official mGBA libretro core** (the same
+`mgba_libretro` core RetroArch uses), with its own lightweight frontend tuned for phones.
+Plays GBA, GB and GBC games.
+
+## Build
+
+1. Open this folder in Android Studio (File → Open).
+2. If prompted, install the **NDK** and **CMake 3.22.1** (Settings → Languages & Frameworks → Android SDK → SDK Tools).
+3. Press **Run**. The first build downloads the mGBA source from GitHub automatically
+   (pinned commit in `app/src/main/cpp/CMakeLists.txt`, `MGBA_REF`), so it takes a few minutes.
+
+To use a local mGBA checkout instead, uncomment `-DMGBA_SOURCE_DIR=...` in `app/build.gradle.kts`.
+
+## How it works
+
+```
+Kotlin UI (MainActivity, EmulatorActivity, ControllerOverlay)
+        │  JNI (NativeBridge.kt ⇄ jni_bridge.cpp)
+        ▼
+C++ frontend  ── emulator.cpp     emulation thread, frame pacing, saves, core options
+              ── renderer.cpp     EGL + OpenGL ES 3 shaders
+              ── audio_output.cpp AAudio + resampler with dynamic rate control
+        │  libretro API (retro_run, retro_serialize, ...)
+        ▼
+libmgba_libretro.so  ← official mGBA core, compiled unmodified from source
+```
+
+### Performance choices
+- **Dedicated native emulation thread** — no Java/Kotlin code runs per frame.
+- **Exact frame pacing** at the core's real rate (59.7275 Hz), independent of the screen's
+  refresh rate, so 90/120 Hz phones don't run games too fast.
+- **Dynamic rate control audio**: the resampler nudges pitch by up to ±0.5% based on buffer
+  fill, so the audio clock and emulator clock never drift — no crackles, ~50 ms latency.
+- **AAudio low-latency stream** (exclusive mode when available), reopened automatically when
+  headphones or Bluetooth change.
+- **GPU scaling** with a sharp-bilinear shader (crisp pixels without uneven sizes), plus
+  pixel-perfect, smooth, integer scaling, frame blending and LCD color correction options.
+- Fast-forward presents at most ~60 frames/s and mutes audio, so the CPU only emulates.
+- mGBA's **idle loop removal** enabled by default; native code is always built with -O3/-O2,
+  even in debug builds.
+
+## Features
+- Import `.gba`, `.gb`, `.gbc` and `.zip` files (multi-select)
+- Multi-touch controls: slide between buttons, diagonals, press A+B with one finger
+- Portrait and landscape layouts, notch-aware
+- Bluetooth/USB controllers and keyboards; controls auto-hide when a controller is used
+  (R2/Space = hold fast-forward, L2 = toggle, Home/Esc = menu)
+- In-game saves auto-written every 5 s when changed, and on pause/exit (atomic writes)
+- 5 save state slots, reset, rumble cartridge support
+- Optional real BIOS (`gba_bios.bin`); mGBA's built-in replacement is used otherwise
+
+## Controller key map (keyboard)
+Arrows/WASD = D-pad · X/K = A · Z/J = B · Q = L · E = R · Enter = Start · Backspace = Select
+
+## Legal
+mGBA is © Vicki Pfau and contributors, licensed under the Mozilla Public License 2.0
+(https://github.com/mgba-emu/mgba). This project does not include or modify mGBA source
+files; it downloads and builds them. No games or BIOS files are included — only use games you own.

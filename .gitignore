@@ -1,0 +1,25 @@
+.gradle/
+.idea/
+.kotlin/
+local.properties
+build/
+app/build/
+app/.cxx/
+*.iml
+.DS_Store
+captures/
+
+# Temporary update bundles and app outputs (not part of the source)
+_*.zip
+_*.tgz
+Claude outputs/
+*.apk
+*.aab
+
+# Never commit games, BIOS files or downloaded skins
+*.gba
+*.gb
+*.gbc
+*.nds
+*.deltaskin
+*.bin

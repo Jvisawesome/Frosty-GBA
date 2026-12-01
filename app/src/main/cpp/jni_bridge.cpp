@@ -1,0 +1,181 @@
+// JNI entry points for com.jvisawesome.retropocket.NativeBridge
+#include <jni.h>
+
+#include <mutex>
+#include <vector>
+#include <string>
+
+#include "emulator.h"
+#include "log.h"
+
+#ifdef __ANDROID__
+#include <android/native_window_jni.h>
+#endif
+
+using rp::Emulator;
+
+namespace {
+
+JavaVM* gVm = nullptr;
+jclass gBridgeClass = nullptr;
+jmethodID gOnRumble = nullptr;
+ANativeWindow* gWindow = nullptr;
+std::mutex gWindowMutex;
+
+std::string toString(JNIEnv* env, jstring s) {
+    if (!s) return {};
+    const char* c = env->GetStringUTFChars(s, nullptr);
+    std::string out(c ? c : "");
+    if (c) env->ReleaseStringUTFChars(s, c);
+    return out;
+}
+
+// Attaches the emulation thread to the JVM once, and detaches it automatically
+// when the thread exits (ART aborts if a native thread exits while attached).
+struct ThreadEnv {
+    JNIEnv* env = nullptr;
+    ~ThreadEnv() {
+        if (env && gVm) gVm->DetachCurrentThread();
+    }
+    JNIEnv* get() {
+        if (!env && gVm) {
+#ifdef __ANDROID__
+            gVm->AttachCurrentThread(&env, nullptr);
+#else
+            gVm->AttachCurrentThread(reinterpret_cast<void**>(&env), nullptr);
+#endif
+        }
+        return env;
+    }
+};
+thread_local ThreadEnv tEnv;
+
+void dispatchRumble(float level) {
+    JNIEnv* env = tEnv.get();
+    if (!env || !gBridgeClass || !gOnRumble) return;
+    env->CallStaticVoidMethod(gBridgeClass, gOnRumble, static_cast<jfloat>(level));
+    if (env->ExceptionCheck()) env->ExceptionClear();
+}
+
+}  // namespace
+
+extern "C" {
+
+JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
+    gVm = vm;
+    JNIEnv* env = nullptr;
+    if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
+    jclass cls = env->FindClass("com/jvisawesome/retropocket/NativeBridge");
+    if (cls) {
+        gBridgeClass = static_cast<jclass>(env->NewGlobalRef(cls));
+        gOnRumble = env->GetStaticMethodID(cls, "onRumble", "(F)V");
+        env->DeleteLocalRef(cls);
+    }
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    Emulator::instance().onRumble = dispatchRumble;
+    return JNI_VERSION_1_6;
+}
+
+#define BRIDGE(name) Java_com_jvisawesome_retropocket_NativeBridge_##name
+
+JNIEXPORT jboolean JNICALL BRIDGE(nativeInit)(JNIEnv* env, jclass, jstring systemDir,
+                                              jstring saveDir) {
+    return Emulator::instance().init(toString(env, systemDir), toString(env, saveDir));
+}
+
+JNIEXPORT jboolean JNICALL BRIDGE(nativeLoadGame)(JNIEnv* env, jclass, jstring path) {
+    Emulator& e = Emulator::instance();
+    if (!e.loadGame(toString(env, path))) return JNI_FALSE;
+    e.start();
+    return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL BRIDGE(nativeUnloadGame)(JNIEnv*, jclass) {
+    Emulator::instance().unloadGame();
+}
+
+JNIEXPORT void JNICALL BRIDGE(nativeSetSurface)(JNIEnv* env, jclass, jobject surface) {
+    std::lock_guard<std::mutex> lock(gWindowMutex);
+    ANativeWindow* next = nullptr;
+#ifdef __ANDROID__
+    if (surface) next = ANativeWindow_fromSurface(env, surface);
+#endif
+    Emulator::instance().setSurface(next);  // blocks until the GL thread has switched
+#ifdef __ANDROID__
+    if (gWindow) ANativeWindow_release(gWindow);
+#endif
+    gWindow = next;
+}
+
+JNIEXPORT void JNICALL BRIDGE(nativeSetViewport)(JNIEnv*, jclass, jint x, jint y, jint w,
+                                                 jint h) {
+    Emulator::instance().renderer().setViewport({x, y, w, h});
+}
+
+JNIEXPORT void JNICALL BRIDGE(nativeSetPaused)(JNIEnv*, jclass, jboolean paused) {
+    Emulator::instance().setPaused(paused);
+}
+
+JNIEXPORT void JNICALL BRIDGE(nativeSetButtons)(JNIEnv*, jclass, jint mask) {
+    Emulator::instance().setButtons(static_cast<uint16_t>(mask));
+}
+
+JNIEXPORT void JNICALL BRIDGE(nativeSetFastForward)(JNIEnv*, jclass, jboolean enabled,
+                                                    jfloat speed) {
+    Emulator::instance().setFastForward(enabled, speed);
+}
+
+JNIEXPORT jboolean JNICALL BRIDGE(nativeSaveState)(JNIEnv* env, jclass, jstring path) {
+    return Emulator::instance().saveState(toString(env, path));
+}
+
+JNIEXPORT jboolean JNICALL BRIDGE(nativeLoadState)(JNIEnv* env, jclass, jstring path) {
+    return Emulator::instance().loadState(toString(env, path));
+}
+
+JNIEXPORT void JNICALL BRIDGE(nativeReset)(JNIEnv*, jclass) { Emulator::instance().reset(); }
+
+JNIEXPORT void JNICALL BRIDGE(nativeFlushSave)(JNIEnv*, jclass) {
+    Emulator::instance().flushSave();
+}
+
+JNIEXPORT void JNICALL BRIDGE(nativeSetOption)(JNIEnv* env, jclass, jstring key, jstring value) {
+    Emulator::instance().setOption(toString(env, key), toString(env, value));
+}
+
+JNIEXPORT jstring JNICALL BRIDGE(nativeGetOption)(JNIEnv* env, jclass, jstring key) {
+    return env->NewStringUTF(Emulator::instance().getOption(toString(env, key)).c_str());
+}
+
+JNIEXPORT void JNICALL BRIDGE(nativeSetVideo)(JNIEnv*, jclass, jint filter, jboolean integer,
+                                              jboolean blend, jboolean color) {
+    rp::VideoSettings s;
+    s.filter = static_cast<rp::Filter>(filter < 0 || filter > 2 ? 2 : filter);
+    s.integerScale = integer;
+    s.frameBlend = blend;
+    s.colorCorrect = color;
+    Emulator::instance().renderer().setSettings(s);
+}
+
+JNIEXPORT void JNICALL BRIDGE(nativeSetVolume)(JNIEnv*, jclass, jfloat volume) {
+    Emulator::instance().audio().setVolume(volume);
+}
+
+// Returns [width, height, pixels (ARGB)...] or null if no frame has been drawn yet.
+JNIEXPORT jintArray JNICALL BRIDGE(nativeGetFrame)(JNIEnv* env, jclass) {
+    std::vector<uint32_t> px;
+    unsigned w = 0, h = 0;
+    if (!Emulator::instance().copyLastFrame(px, w, h)) return nullptr;
+    jintArray arr = env->NewIntArray(static_cast<jsize>(px.size() + 2));
+    if (!arr) return nullptr;
+    jint dims[2] = {static_cast<jint>(w), static_cast<jint>(h)};
+    env->SetIntArrayRegion(arr, 0, 2, dims);
+    env->SetIntArrayRegion(arr, 2, static_cast<jsize>(px.size()), reinterpret_cast<const jint*>(px.data()));
+    return arr;
+}
+
+JNIEXPORT jfloat JNICALL BRIDGE(nativeGetFps)(JNIEnv*, jclass) {
+    return Emulator::instance().fps();
+}
+
+}  // extern "C"

@@ -1,0 +1,49 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Frosty GBA mark: an original ice-blue landscape handheld with a snowflake on the screen. -->
+
+    <!-- body shadow -->
+    <path android:fillColor="#0B2238" android:fillAlpha="0.35"
+        android:pathData="M37,36 L71,36 C82,36 90,44 90,55 C90,66 82,76 71,76 L37,76 C26,76 18,66 18,55 C18,44 26,36 37,36 Z" />
+    <!-- body -->
+    <path
+        android:pathData="M37,33 L71,33 C82,33 90,41 90,52 C90,63 82,73 71,73 L37,73 C26,73 18,63 18,52 C18,41 26,33 37,33 Z">
+        <aapt:attr name="android:fillColor" xmlns:aapt="http://schemas.android.com/aapt">
+            <gradient android:type="linear"
+                android:startX="54" android:startY="33" android:endX="54" android:endY="73"
+                android:startColor="#D6F1FF" android:endColor="#8CCFF2" />
+        </aapt:attr>
+    </path>
+    <!-- frosty highlight -->
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.55"
+        android:pathData="M37,35.5 L71,35.5 C76,35.5 80,37 83,39.5 C78,38.5 74,38 71,38 L37,38 C34,38 30,38.5 25,39.5 C28,37 32,35.5 37,35.5 Z" />
+    <!-- screen bezel -->
+    <path android:fillColor="#1C4F78"
+        android:pathData="M39,40 L69,40 Q72,40 72,43 L72,61 Q72,64 69,64 L39,64 Q36,64 36,61 L36,43 Q36,40 39,40 Z" />
+    <!-- screen -->
+    <path android:fillColor="#0E2A47"
+        android:pathData="M41,42.5 L67,42.5 Q69,42.5 69,44.5 L69,59.5 Q69,61.5 67,61.5 L41,61.5 Q39,61.5 39,59.5 L39,44.5 Q39,42.5 41,42.5 Z" />
+
+    <!-- snowflake: three rotated arms with small branches -->
+    <group android:pivotX="54" android:pivotY="52" android:rotation="0">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="1.4" android:strokeLineCap="round"
+            android:pathData="M54,45.5 L54,58.5 M54,47.6 L52.4,46.2 M54,47.6 L55.6,46.2 M54,56.4 L52.4,57.8 M54,56.4 L55.6,57.8" />
+    </group>
+    <group android:pivotX="54" android:pivotY="52" android:rotation="60">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="1.4" android:strokeLineCap="round"
+            android:pathData="M54,45.5 L54,58.5 M54,47.6 L52.4,46.2 M54,47.6 L55.6,46.2 M54,56.4 L52.4,57.8 M54,56.4 L55.6,57.8" />
+    </group>
+    <group android:pivotX="54" android:pivotY="52" android:rotation="120">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="1.4" android:strokeLineCap="round"
+            android:pathData="M54,45.5 L54,58.5 M54,47.6 L52.4,46.2 M54,47.6 L55.6,46.2 M54,56.4 L52.4,57.8 M54,56.4 L55.6,57.8" />
+    </group>
+    <path android:fillColor="#BFE9FF" android:pathData="M52.8,52 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0" />
+
+    <!-- d-pad -->
+    <path android:fillColor="#1C4F78"
+        android:pathData="M26.5,49.5 h3 v-3 h3 v3 h3 v3 h-3 v3 h-3 v-3 h-3 Z" />
+    <!-- face buttons -->
+    <path android:fillColor="#1C4F78" android:pathData="M79,48.5 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0" />
+    <path android:fillColor="#1C4F78" android:pathData="M74.5,54.5 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0" />
+</vector>
