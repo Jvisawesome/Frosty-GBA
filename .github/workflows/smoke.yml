@@ -4,6 +4,7 @@ jobs:
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 70
+    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -28,5 +29,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash smoke/run.sh
       - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: out, path: out }
+        run: |
+          sudo apt-get install -y -q imagemagick >/dev/null; cd out; cat log.txt; for f in *.png; do convert "$f" -resize 540x540 -quality 80 "${f%.png}.jpg" || python3 -m pip install -q pillow; done; rm -f *.png u.xml; cd ..
+          git config user.name ci; git config user.email ci@users.noreply.github.com
+          git checkout -b tmp-android-smoke-out; git add -f out; git commit -qm out; git push -f origin tmp-android-smoke-out
