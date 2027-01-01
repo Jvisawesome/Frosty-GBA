@@ -1,0 +1,100 @@
+01-01 10:10:08.540  3254  3756 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+01-01 10:10:08.541  3254  3756 W libc    : Access denied finding property "service.adb.tls.port"
+01-01 10:10:10.274  3254  3300 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+01-01 10:10:10.274  3254  3300 W libc    : Access denied finding property "service.adb.tls.port"
+01-01 10:10:11.299  1141  1178 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:11.396  3254  3756 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+01-01 10:10:11.396  3254  3756 W libc    : Access denied finding property "service.adb.tls.port"
+01-01 10:10:11.497  1141  1178 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:11.665  1141  1178 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:11.723  1141  1178 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:11.829  1141  1178 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:11.845  1141  1178 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:11.874  1141  1178 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:12.701  3254  3309 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+01-01 10:10:12.701  3254  3309 W libc    : Access denied finding property "service.adb.tls.port"
+01-01 10:10:13.579  3254  4142 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+01-01 10:10:13.579  3254  4142 W libc    : Access denied finding property "service.adb.tls.port"
+01-01 10:10:14.563  3254  3309 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+01-01 10:10:14.569  3254  3309 W libc    : Access denied finding property "service.adb.tls.port"
+01-01 10:10:17.130  3254  4142 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+01-01 10:10:17.140  3254  4142 W libc    : Access denied finding property "service.adb.tls.port"
+01-01 10:10:20.379  3254  3299 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+01-01 10:10:20.384  3254  3299 W libc    : Access denied finding property "service.adb.tls.port"
+01-01 10:10:20.580  1597  4958 W libc    : Access denied finding property "ro.hardware.chipname"
+01-01 10:10:20.764  3254  4142 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+01-01 10:10:20.769  3254  4142 W libc    : Access denied finding property "service.adb.tls.port"
+01-01 10:10:21.180  3254  3299 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+01-01 10:10:21.180  3254  3299 W libc    : Access denied finding property "service.adb.tls.port"
+01-01 10:10:21.453  1141  1171 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:21.486  1141  1171 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:21.900  1141  1171 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:22.640  1141  5064 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:22.669  1141  5064 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:22.672  1141  1177 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:22.673  1141  1177 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:22.678  1141  1177 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:22.682  1141  1177 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:22.724  1141  1177 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:22.771  1141  5064 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:22.824  1141  5064 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:22.862  1141  5064 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:22.889  1141  1177 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:22.947  1141  5064 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:23.652  1141  5064 W libc    : Access denied finding property "ro.vendor.aware_available"
+01-01 10:10:27.893  5443  5544 W libc    : Access denied finding property "ro.hardware.chipname"
+01-01 10:10:29.529  3254  4142 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+01-01 10:10:29.529  3254  4142 W libc    : Access denied finding property "service.adb.tls.port"
+01-01 10:10:30.300  3254  3299 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+01-01 10:10:30.300  3254  3299 W libc    : Access denied finding property "service.adb.tls.port"
+01-01 10:10:32.220  3254  3756 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+01-01 10:10:32.226  3254  3756 W libc    : Access denied finding property "service.adb.tls.port"
+01-01 10:10:32.365  5443  5551 W libc    : Access denied finding property "ro.hardware.chipname"
+01-01 10:10:33.115  3254  3756 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+01-01 10:10:33.116  3254  3756 W libc    : Access denied finding property "service.adb.tls.port"
+01-01 10:10:44.230  3254  3756 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+01-01 10:10:44.230  3254  3756 W libc    : Access denied finding property "service.adb.tls.port"
+01-01 10:10:47.058  6150  6150 I RetroPocket: Core: mGBA 0.11-tmp-android-smoke-1-c1cfb1d-dirty
+01-01 10:10:47.204  6150  6150 I RetroPocket: AV: 240x160 @ 59.7275 fps, 32768 Hz
+01-01 10:10:47.214  6150  6150 I RetroPocket: AAudio: 48000 Hz, burst 960, shared
+01-01 10:10:47.214  6150  6274 I RetroPocket: Emulation thread started
+01-01 10:11:02.216  6419  6419 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+01-01 10:11:02.219  6419  6419 I AndroidRuntime: Using default boot image
+01-01 10:11:02.219  6419  6419 I AndroidRuntime: Leaving lock profiling enabled
+01-01 10:11:02.331  6419  6419 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+01-01 10:11:03.436  6419  6419 D AndroidRuntime: Shutting down VM
+01-01 10:11:19.550  6512  6512 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+01-01 10:11:19.566  6512  6512 I AndroidRuntime: Using default boot image
+01-01 10:11:19.566  6512  6512 I AndroidRuntime: Leaving lock profiling enabled
+01-01 10:11:19.755  6512  6512 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+01-01 10:11:20.938  6512  6512 D AndroidRuntime: Shutting down VM
+01-01 10:11:28.508  5443  6543 W libc    : Access denied finding property "ro.hardware.chipname"
+01-01 10:11:28.710  3254  6554 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+01-01 10:11:28.710  3254  6554 W libc    : Access denied finding property "service.adb.tls.port"
+01-01 10:12:28.956  3254  6711 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+01-01 10:12:28.956  3254  6711 W libc    : Access denied finding property "service.adb.tls.port"
+01-01 10:12:29.227  3254  6712 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+01-01 10:12:29.227  3254  6712 W libc    : Access denied finding property "service.adb.tls.port"
+01-01 10:12:38.692  6740  6740 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+01-01 10:12:38.695  6740  6740 I AndroidRuntime: Using default boot image
+01-01 10:12:38.695  6740  6740 I AndroidRuntime: Leaving lock profiling enabled
+01-01 10:12:38.796  6740  6740 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+01-01 10:12:39.842  6740  6740 D AndroidRuntime: Shutting down VM
+01-01 10:13:40.774  6793  6793 I libc    : Requested dump for pid 6793 (ome.retropocket)
+01-01 10:14:29.708  6924  6924 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+01-01 10:14:29.710  6924  6924 I AndroidRuntime: Using default boot image
+01-01 10:14:29.710  6924  6924 I AndroidRuntime: Leaving lock profiling enabled
+01-01 10:14:29.783  6924  6924 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+01-01 10:14:30.803  6924  6924 D AndroidRuntime: Shutting down VM
+01-01 10:14:41.079  3254  3309 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+01-01 10:14:41.079  3254  3309 W libc    : Access denied finding property "service.adb.tls.port"
+01-01 10:14:53.071  6984  6984 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+01-01 10:14:53.074  6984  6984 I AndroidRuntime: Using default boot image
+01-01 10:14:53.074  6984  6984 I AndroidRuntime: Leaving lock profiling enabled
+01-01 10:14:53.147  6984  6984 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+01-01 10:14:54.169  6984  6984 D AndroidRuntime: Shutting down VM
+01-01 10:15:41.430  7023  7023 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+01-01 10:15:41.433  7023  7023 I AndroidRuntime: Using default boot image
+01-01 10:15:41.433  7023  7023 I AndroidRuntime: Leaving lock profiling enabled
+01-01 10:15:41.509  7023  7023 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+01-01 10:15:42.594  7023  7023 D AndroidRuntime: Shutting down VM

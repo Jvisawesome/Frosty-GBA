@@ -1,0 +1,12 @@
+/tmp/android-runner/emu-crash-37.3.10.db:
+total 28
+drwx------ 6 runner runner 4096 Jan  1 10:09 .
+drwxr--r-- 4 runner runner 4096 Jan  1 10:09 ..
+drwx------ 2 runner runner 4096 Jan  1 10:09 attachments
+drwx------ 2 runner runner 4096 Jan  1 10:09 completed
+drwx------ 2 runner runner 4096 Jan  1 10:09 new
+drwx------ 2 runner runner 4096 Jan  1 10:09 pending
+-rw------- 1 runner runner   40 Jan  1 10:09 settings.dat
+               total        used        free      shared  buff/cache   available
+Mem:           15983        5015        7281          48        4079       10967
+Swap:           3071           0        3071
