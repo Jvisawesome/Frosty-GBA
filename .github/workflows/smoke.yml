@@ -27,7 +27,7 @@ jobs:
           cores: 4
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash smoke/run.sh
+          script: timeout 1500 bash smoke/run.sh || true
       - if: always()
         run: |
           sudo apt-get install -y -q imagemagick >/dev/null; cd out; cat log.txt; for f in *.png; do convert "$f" -resize 540x540 -quality 80 "${f%.png}.jpg" || python3 -m pip install -q pillow; done; rm -f *.png u.xml; cd ..

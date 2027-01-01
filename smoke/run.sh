@@ -1,8 +1,10 @@
 #!/bin/bash
 set -x
+A=$(which adb); adb() { timeout -k 5 90 $A "$@"; }
 P=com.jvisawesome.retropocket
 mkdir -p out
 adb root; sleep 5; adb wait-for-device
+adb shell wm size 540x1200; adb shell wm density 210
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
 adb shell settings put secure immersive_mode_confirmations confirmed
@@ -22,7 +24,7 @@ s=open('out/u.xml').read()
 m=re.search(r'text="[^"]*'+re.escape(sys.argv[1])+r'[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',s)
 print('found',bool(m),re.findall(r'text="([^"]+)"',s))
 if m:
-    a=list(map(int,m.groups())); subprocess.run(['adb','shell','input','tap',str((a[0]+a[2])//2),str((a[1]+a[3])//2)])
+    a=list(map(int,m.groups())); subprocess.run(['timeout','60','adb','shell','input','tap',str((a[0]+a[2])//2),str((a[1]+a[3])//2)])
 PY
 }
 tap "Get the 3D world"; sleep 15; tap "Get the 3D world"
@@ -33,9 +35,9 @@ for i in $(seq 1 60); do
   adb shell run-as $P ls no_backup/emerald3d/pack/installed.json 2>/dev/null | grep -q installed && break
   adb shell "run-as $P sh -c 'du -sm no_backup/emerald3d'"; sleep 10
 done
-set -x; sleep 5; adb exec-out screencap -p > out/5-installed.png
+set -x; sleep 5; adb exec-out screencap -p > out/5-installed.png; adb logcat -d | grep -E 'RetroPocket|AndroidRuntime|libc  ' > out/log5.txt; date
 tap "Resume"; sleep 45
-adb exec-out screencap -p > out/6-3d.png
+adb exec-out screencap -p > out/6-3d.png; date; adb shell top -b -n 1 -m 8 > out/top6.txt; adb logcat -d | grep -E 'RetroPocket|AndroidRuntime|libc  |ANR' > out/log6.txt; adb shell 'debuggerd -b $(pidof com.jvisawesome.retropocket)' > out/stacks6.txt
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 40
 adb exec-out screencap -p > out/7-3d-landscape.png
 adb shell input keyevent 4; sleep 8; tap "3D world ON"; sleep 15
