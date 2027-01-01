@@ -394,6 +394,7 @@ struct World::Impl {
 
     // ---- GL
     bool glReady = false, glFailed = false;
+    size_t linked = 0;   // programs compiled so far
     struct Program {
         GLuint id = 0;
         std::unordered_map<std::string, GLint> places;
@@ -950,13 +951,24 @@ struct World::Impl {
         if (glReady) return true;
         if (glFailed) return false;
         glFailed = true;
-        if (!link(field, kFieldVS, kFieldFS, "field") || !link(cast, kFieldVS, kCastFS, "cast") ||
-            !link(water, kFieldVS, kWaterFS, "water") || !link(nature, kFieldVS, kNatureFS, "nature") ||
-            !link(soil, kFieldVS, kSoilFS, "soil") || !link(tuft, kTuftVS, kFlatFS, "tuft") ||
-            !link(leaf, kLeafVS, kLeafFS, "leaf") || !link(leafCast, kLeafVS, kDepthFS, "leaf shadow") ||
-            !link(sprite, kSpriteVS, kSpriteFS, "sprite") || !link(post, kPostVS, kPostFS, "post") ||
-            !link(window, kPostVS, kWindowFS, "window"))
-            return false;
+        // Compiling takes a phone a moment the first time. One program a frame, so the
+        // original picture, the sound and the buttons go on meanwhile.
+        struct Source { Program* program; const char *vs, *fs, *name; };
+        const Source sources[] = {
+            {&field, kFieldVS, kFieldFS, "field"}, {&cast, kFieldVS, kCastFS, "cast"},
+            {&water, kFieldVS, kWaterFS, "water"}, {&nature, kFieldVS, kNatureFS, "nature"},
+            {&soil, kFieldVS, kSoilFS, "soil"}, {&tuft, kTuftVS, kFlatFS, "tuft"},
+            {&leaf, kLeafVS, kLeafFS, "leaf"}, {&leafCast, kLeafVS, kDepthFS, "leaf shadow"},
+            {&sprite, kSpriteVS, kSpriteFS, "sprite"}, {&post, kPostVS, kPostFS, "post"},
+            {&window, kPostVS, kWindowFS, "window"}};
+        constexpr size_t programs = sizeof(sources) / sizeof(sources[0]);
+        if (linked < programs) {
+            const Source& from = sources[linked];
+            if (!link(*from.program, from.vs, from.fs, from.name)) return false;
+            glFailed = false;
+            if (++linked < programs) return false;
+            glFailed = true;
+        }
         glGenVertexArrays(1, &vao);
         glGenBuffers(1, &quad);
         const float corners[] = {-1, -1, 1, -1, -1, 1, 1, 1};
@@ -1164,7 +1176,10 @@ struct World::Impl {
         time = static_cast<float>(std::fmod(t, 4096.0));
 
         FieldState s = readField(memory);
-        if (!initGL()) return false;
+        if (!initGL()) {
+            fresh = s.valid && !glFailed;
+            return false;
+        }
         uploadShared();
         uploadAssets(showing ? (8u << 20) : (64u << 20));
         if (!s.valid) {
@@ -1928,6 +1943,7 @@ struct World::Impl {
         flats.clear();
         assets.clear();
         glReady = glFailed = texturesReady = showing = false;
+        linked = 0;
         wind.clear();
     }
 };
