@@ -41,6 +41,8 @@ public:
     void unloadGame();
     bool isLoaded() const { return loaded_; }
     // The game whose overworld can be shown in 3D: English Emerald.
+    // Why an Emerald game can't be shown in 3D; empty for other games.
+    const std::string& enhanceProblem() const { return enhanceProblem_; }
     bool canEnhance() const { return loaded_ && emerald_ && memory_.complete(); }
 
     void start();   // starts the emulation thread
@@ -94,6 +96,7 @@ private:
     std::vector<uint8_t> romData_;
     e3d::GbaMemory memory_;   // the core's own memory, read by the 3D view
     bool emerald_ = false;
+    std::string enhanceProblem_;
     std::string romPath_;
     std::vector<uint8_t> sramShadow_;
     double coreFps_ = 59.7275;

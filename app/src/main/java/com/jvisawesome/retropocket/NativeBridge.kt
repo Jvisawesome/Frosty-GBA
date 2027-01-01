@@ -54,8 +54,10 @@ object NativeBridge {
     @JvmStatic external fun nativeGetFps(): Float
 
     // --- Enhanced mode (3D overworld for Emerald)
-    /** True when the loaded game is the English Emerald cartridge. */
+    /** True when the loaded game is English Emerald and the 3D world can follow it. */
     @JvmStatic external fun nativeCanEnhance(): Boolean
+    /** Why an Emerald game can't be shown in 3D; empty for other games. */
+    @JvmStatic external fun nativeEnhanceProblem(): String
     /** Folder of the installed graphics pack, or "" to show the original picture. */
     @JvmStatic external fun nativeSetEnhanced(root: String)
     /** Where the 3D view goes; all zero = the same place as the original picture. */

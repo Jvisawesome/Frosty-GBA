@@ -158,7 +158,9 @@ bool Emulator::loadGame(const std::string& romPath) {
     game.size = romData_.size();
     pixelFormat8888_ = false;
     memory_ = {};
-    emerald_ = romData_.size() == (16u << 20) && crc32(romData_) == e3d::kEmeraldCrc;
+    const uint32_t crc = crc32(romData_);
+    emerald_ = e3d::supportsRom(romData_, crc, enhanceProblem_);
+    LOGI("ROM: %zu bytes, CRC32 %08X, 3D %s %s", romData_.size(), crc, emerald_ ? "yes" : "no", enhanceProblem_.c_str());
     if (!retro_load_game(&game)) {
         LOGE("Core rejected ROM %s", romPath.c_str());
         romData_.clear();
@@ -168,6 +170,7 @@ bool Emulator::loadGame(const std::string& romPath) {
     loadSram();
     updateAvInfo();
     renderer_.setEnhancedMemory(emerald_ ? memory_ : e3d::GbaMemory());
+    if (emerald_ && !memory_.complete()) enhanceProblem_ = "The emulator core did not share the game's memory.";
     loaded_ = true;
     audio_.open(coreSampleRate_);
     paused_ = false;

@@ -181,6 +181,10 @@ JNIEXPORT jboolean JNICALL BRIDGE(nativeCanEnhance)(JNIEnv*, jclass) {
     return Emulator::instance().canEnhance();
 }
 
+JNIEXPORT jstring JNICALL BRIDGE(nativeEnhanceProblem)(JNIEnv* env, jclass) {
+    return env->NewStringUTF(Emulator::instance().enhanceProblem().c_str());
+}
+
 JNIEXPORT void JNICALL BRIDGE(nativeSetEnhanced)(JNIEnv* env, jclass, jstring root) {
     Emulator::instance().renderer().setEnhanced(toString(env, root));
 }

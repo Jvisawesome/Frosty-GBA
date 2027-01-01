@@ -179,6 +179,8 @@ class EmulatorActivity : ComponentActivity(), SurfaceHolder.Callback {
             ui.enhanced = settings.enhanced
             GraphicsPack.refresh(this)
             applyEnhanced()
+        } else {
+            ui.enhanceProblem = NativeBridge.nativeEnhanceProblem()
         }
     }
 

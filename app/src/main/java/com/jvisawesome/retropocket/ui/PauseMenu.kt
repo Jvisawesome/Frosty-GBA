@@ -89,6 +89,7 @@ class OverlayState {
     var fps by mutableStateOf<Float?>(null)        // null = hidden
     var snapshot by mutableStateOf<ImageBitmap?>(null)
     var slots by mutableStateOf<List<SlotInfo>>(emptyList())
+    var enhanceProblem by mutableStateOf("")      // an Emerald game that can't be shown in 3D, and why
     var canEnhance by mutableStateOf(false)        // this game has a 3D world
     var enhanced by mutableStateOf(false)
     var toast by mutableStateOf<String?>(null)
@@ -234,6 +235,13 @@ private fun MainPage(state: OverlayState, title: String, actions: OverlayActions
                     onClick = actions.onResume,
                 )
                 if (state.canEnhance) EnhancedTile(state.enhanced, actions.onEnhanced)
+                else if (state.enhanceProblem.isNotEmpty()) {
+                    Text(
+                        "3D world isn't available. ${state.enhanceProblem}",
+                        Modifier.padding(horizontal = 18.dp),
+                        style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f),
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MenuTile(Icons.Rounded.Save, "Save", Modifier.weight(1f)) { state.page = OverlayState.Page.Save }
                     MenuTile(Icons.Rounded.Download, "Load", Modifier.weight(1f)) { state.page = OverlayState.Page.Load }

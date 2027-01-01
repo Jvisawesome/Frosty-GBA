@@ -4,6 +4,7 @@
 #include "field.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -27,6 +28,41 @@ unsigned GbaMemory::byte(uint32_t a) const {
         case 8: return (a & 0xffffff) < romSize ? rom[a & 0xffffff] : 0;
         default: return 0;
     }
+}
+
+bool supportsRom(const std::vector<uint8_t>& rom, uint32_t crc, std::string& reason) {
+    reason.clear();
+    if (rom.size() < 0x100 || memcmp(&rom[0xac], "BPE", 3) != 0) return false;
+    if (rom[0xaf] != 'E') {
+        reason = "It needs the English version of Emerald.";
+        return false;
+    }
+    if (rom.size() == (16u << 20) && crc == kEmeraldCrc) return true;
+
+    auto word = [&](uint32_t a) -> uint32_t {
+        a -= 0x08000000;
+        if (a > rom.size() - 4) return 0;
+        return rom[a] | (rom[a + 1] << 8) | (rom[a + 2] << 16) | (static_cast<uint32_t>(rom[a + 3]) << 24);
+    };
+    // The overworld's main loop still is where it was, and uses the same gPaletteFade.
+    bool code = false;
+    for (uint32_t a = kOverworld - 1; a < kOverworld - 1 + 0x2c; a += 4) code |= word(a) == 0x02037fd4;
+    // Littleroot Town is found through gMapGroups, with its usual size.
+    const uint32_t layout = word(word(word(0x08486578) + 9 * 4));
+    const bool maps = word(layout) == 20 && word(layout + 4) == 20;
+    // The program still refers to the variables we read.
+    const uint32_t variables[] = {kObjects, kSprites, kMapHeader, kSavePointer, kFaded, kUnfaded};
+    int uses[6] = {};
+    for (uint32_t a = 0; a + 4 <= rom.size() && a < 0x300000; a += 4) {
+        const uint32_t w = word(0x08000000 + a);
+        for (int i = 0; i < 6; ++i) uses[i] += w == variables[i];
+    }
+    const bool ram = *std::min_element(uses, uses + 6) >= 3;
+    if (code && maps && ram) return true;
+    char text[96];
+    snprintf(text, sizeof text, "This copy of Emerald is modified too much. (%08X %d%d%d)", crc, code, maps, ram);
+    reason = text;
+    return false;
 }
 
 // Some objects take their look from a variable in the save.

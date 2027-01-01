@@ -1,6 +1,7 @@
 // Reads the state of the overworld out of the running game. Never writes to it.
 #pragma once
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace e3d {
@@ -43,6 +44,11 @@ struct FieldState {
 };
 
 constexpr uint32_t kEmeraldCrc = 0x1f1c08fb;   // English cartridge, revision 0
+
+// Whether the 3D world can follow this game: the original cartridge, or a changed copy of it
+// (a patched or randomized one) that still keeps everything we read in the same place.
+// Otherwise says why not. The reason is empty for games other than Emerald.
+bool supportsRom(const std::vector<uint8_t>& rom, uint32_t crc, std::string& reason);
 
 FieldState readField(const GbaMemory& m);
 
