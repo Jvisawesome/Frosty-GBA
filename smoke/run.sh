@@ -53,4 +53,5 @@ adb exec-out screencap -p > out/10-library.png
 adb shell dumpsys meminfo $P | head -40 > out/mem.txt
 adb logcat -d | grep -E 'RetroPocket|AndroidRuntime|DEBUG  |libc  |GraphicsPack' > out/log.txt
 adb shell pidof $P > out/pid.txt
+adb shell 'cat /data/anr/anr_* 2>/dev/null' > out/anr.txt; adb logcat -d | grep -A12 'ANR in' > out/anrlog.txt
 true

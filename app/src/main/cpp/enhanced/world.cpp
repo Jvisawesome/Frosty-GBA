@@ -110,7 +110,7 @@ std::string fileOf(int id) { return std::to_string(id & 255) + "." + std::to_str
 
 constexpr int kTown = 0x900, kRoute101 = 0x1000;
 constexpr int kVertex = 20;   // bytes
-constexpr int kShadowSize = 2048;
+constexpr int kShadowSize = 512;
 constexpr int kWindCells = 48;
 constexpr float kWindCell = 0.75f;
 constexpr float kCloud = 0.46f;
@@ -418,7 +418,7 @@ struct World::Impl {
     bool texturesReady = false;
     std::map<int, GLuint> spriteTex;
     V2 shadowSpan;
-    float share = 1, castShare = 1;
+    float share = .08f, castShare = .1f;
     int64_t drawn = 0, drawnCast = 0;
     int draws = 0;
 
@@ -1507,7 +1507,7 @@ struct World::Impl {
         targetH = h;
         GLint most = 0;
         glGetIntegerv(GL_MAX_SAMPLES, &most);
-        samples = std::min(4, static_cast<int>(most));
+        samples = std::min(0, static_cast<int>(most));
         glGenRenderbuffers(1, &msColor);
         glBindRenderbuffer(GL_RENDERBUFFER, msColor);
         glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_SRGB8_ALPHA8, w, h);
@@ -1756,11 +1756,11 @@ struct World::Impl {
     void settle() {
         auto ease = [](float& share, int64_t made, float most) {
             if (made <= 0) return;
-            const float fit = std::clamp(share * most / made, 0.15f, 1.f);
+            const float fit = std::clamp(share * most / made, 0.05f, 1.f);
             if (fit < share || fit > share * 1.04f) share += (fit - share) * (fit < share ? 0.25f : 0.04f);
         };
-        ease(share, drawn, 950000);
-        ease(castShare, drawnCast, 280000);
+        ease(share, drawn, 40000);
+        ease(castShare, drawnCast, 15000);
         drawn = drawnCast = 0;
         draws = 0;
     }
