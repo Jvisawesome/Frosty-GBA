@@ -5,6 +5,7 @@ mkdir -p out
 adb root; sleep 5; adb wait-for-device
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell am start -W -n $P/.MainActivity; sleep 12
 adb exec-out screencap -p > out/1-library.png
 adb push test3d.gba /data/local/tmp/test3d.gba
@@ -24,13 +25,15 @@ if m:
     a=list(map(int,m.groups())); subprocess.run(['adb','shell','input','tap',str((a[0]+a[2])//2),str((a[1]+a[3])//2)])
 PY
 }
-tap "Get the 3D world"; sleep 15
+tap "Get the 3D world"; sleep 15; tap "Get the 3D world"
 adb exec-out screencap -p > out/4-downloading.png
+set +x
 for i in $(seq 1 60); do
+  [ $i = 6 ] && ! adb shell "run-as $P ls no_backup/emerald3d" && break
   adb shell run-as $P ls no_backup/emerald3d/pack/installed.json 2>/dev/null | grep -q installed && break
   adb shell "run-as $P sh -c 'du -sm no_backup/emerald3d'"; sleep 10
 done
-sleep 5; adb exec-out screencap -p > out/5-installed.png
+set -x; sleep 5; adb exec-out screencap -p > out/5-installed.png
 tap "Resume"; sleep 45
 adb exec-out screencap -p > out/6-3d.png
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 40
