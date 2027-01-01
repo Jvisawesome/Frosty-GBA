@@ -30,6 +30,6 @@ jobs:
           script: timeout 1500 bash smoke/run.sh || true
       - if: always()
         run: |
-          sudo dmesg | tail -25 > out/dmesg.txt; ls -la /tmp/android-*/emu-crash* ~/.android/breakpad 2>/dev/null > out/crash.txt; free -m >> out/crash.txt; sudo apt-get install -y -q imagemagick >/dev/null; cd out; cat log.txt; for f in *.png; do convert "$f" -resize 540x540 -quality 80 "${f%.png}.jpg" || python3 -m pip install -q pillow; done; rm -f *.png u.xml; cd ..
+          set +e; sudo dmesg | tail -25 > out/dmesg.txt; ls -la /tmp/android-*/emu-crash* ~/.android/breakpad 2>/dev/null > out/crash.txt; free -m >> out/crash.txt; sudo apt-get install -y -q imagemagick >/dev/null; cd out; cat log.txt; for f in *.png; do convert "$f" -resize 540x540 -quality 80 "${f%.png}.jpg" || python3 -m pip install -q pillow; done; rm -f *.png u.xml; cd ..
           git config user.name ci; git config user.email ci@users.noreply.github.com
           git checkout -b tmp-android-smoke-out; git add -f out; git commit -qm out; git push -f origin tmp-android-smoke-out

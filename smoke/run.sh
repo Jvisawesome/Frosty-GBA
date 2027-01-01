@@ -36,8 +36,8 @@ for i in $(seq 1 60); do
   adb shell "run-as $P sh -c 'du -sm no_backup/emerald3d'"; sleep 10
 done
 set -x; sleep 5; adb exec-out screencap -p > out/5-installed.png; adb logcat -d | grep -E 'RetroPocket|AndroidRuntime|libc  ' > out/log5.txt; date
-tap "Resume"; sleep 45
-adb exec-out screencap -p > out/6-3d.png; date; adb shell top -b -n 1 -m 8 > out/top6.txt; adb logcat -d | grep -E 'RetroPocket|AndroidRuntime|libc  |ANR' > out/log6.txt; adb shell 'debuggerd -b $(pidof com.jvisawesome.retropocket)' > out/stacks6.txt
+tap "Resume"; sleep 60; adb shell "debuggerd -b \$(pidof $P)" > out/stacksA.txt
+adb exec-out screencap -p > out/6-3d.png; date; adb shell top -b -n 1 -m 8 > out/top6.txt; adb logcat -d | grep -E 'RetroPocket|AndroidRuntime|libc  |ANR' > out/log6.txt; true
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 40
 adb exec-out screencap -p > out/7-3d-landscape.png
 adb shell input keyevent 4; sleep 8; tap "3D world ON"; sleep 15
