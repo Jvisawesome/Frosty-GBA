@@ -7,6 +7,10 @@ adb root; sleep 5; adb wait-for-device
 adb shell wm size 540x1200; adb shell wm density 210
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
+adb shell settings put global hide_error_dialogs 1
+adb shell am force-stop com.google.android.apps.nexuslauncher
+adb shell settings put global window_animation_scale 0
+sleep 20
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell am start -W -n $P/.MainActivity; sleep 12
 adb exec-out screencap -p > out/1-library.png
@@ -18,7 +22,7 @@ adb shell am start -n $P/.EmulatorActivity --es rom_path /data/user/0/$P/files/r
 adb exec-out screencap -p > out/2-game-2d.png
 adb shell input keyevent 4; sleep 4
 adb exec-out screencap -p > out/3-menu.png
-tap() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb pull /sdcard/u.xml out/u.xml >/dev/null; python3 - "$1" <<'PY'
+tap() { adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null; adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb pull /sdcard/u.xml out/u.xml >/dev/null; python3 - "$1" <<'PY'
 import re,sys,subprocess
 s=open('out/u.xml').read()
 m=re.search(r'text="[^"]*'+re.escape(sys.argv[1])+r'[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',s)
