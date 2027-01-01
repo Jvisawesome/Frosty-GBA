@@ -171,6 +171,11 @@ class EmulatorActivity : ComponentActivity(), SurfaceHolder.Callback {
         library.markPlayed(rom)
         if (NativeBridge.nativeCanEnhance()) {
             ui.canEnhance = true
+            if (settings.enhancedTrial) {
+                settings.enhancedTrial = false
+                settings.enhanced = false
+                ui.showToast("3D was turned off after a problem")
+            }
             ui.enhanced = settings.enhanced
             GraphicsPack.refresh(this)
             applyEnhanced()
@@ -186,10 +191,18 @@ class EmulatorActivity : ComponentActivity(), SurfaceHolder.Callback {
             startPlayClock()
         }
         if (settings.showFps) handler.post(fpsUpdater)
+        if (NativeBridge.nativeEnhancedState() != 0) {
+            settings.enhancedTrial = true
+            handler.removeCallbacks(trialEnd)
+            shownSeconds = 0
+            handler.postDelayed(trialEnd, 1000)
+        }
     }
 
     override fun onPause() {
         super.onPause()
+        handler.removeCallbacks(trialEnd)
+        settings.enhancedTrial = false   // left normally
         resumed = false
         handler.removeCallbacks(fpsUpdater)
         if (gameLoaded) {
@@ -270,7 +283,20 @@ class EmulatorActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     private fun applyEnhanced() {
         val root = if (ui.canEnhance && settings.enhanced) GraphicsPack.installedRoot(this) else null
+        handler.removeCallbacks(trialEnd)
+        settings.enhancedTrial = root != null
         NativeBridge.nativeSetEnhanced(root?.absolutePath ?: "")
+        if (root != null) handler.postDelayed(trialEnd, 1000)
+    }
+
+    /** 3D counts as working after ten seconds on screen. */
+    private var shownSeconds = 0
+    private val trialEnd = object : Runnable {
+        override fun run() {
+            shownSeconds = if (NativeBridge.nativeEnhancedState() == 3) shownSeconds + 1 else 0
+            if (shownSeconds >= 10) settings.enhancedTrial = false
+            else handler.postDelayed(this, 1000)
+        }
     }
 
     /** The one button for everything about the 3D world. */

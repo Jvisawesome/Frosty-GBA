@@ -25,6 +25,10 @@ class Settings(context: Context) {
     var enhanced: Boolean
         get() = prefs.getBoolean("enhanced_3d", true)
         set(v) = prefs.edit().putBoolean("enhanced_3d", v).apply()
+    /** Set while 3D starts. Still set at the next launch = it froze or crashed the app. */
+    var enhancedTrial: Boolean
+        get() = prefs.getBoolean("enhanced_3d_trial", false)
+        set(v) { prefs.edit().putBoolean("enhanced_3d_trial", v).commit() }   // must survive a crash
     var showFps: Boolean
         get() = prefs.getBoolean("show_fps", false)
         set(v) = prefs.edit().putBoolean("show_fps", v).apply()
