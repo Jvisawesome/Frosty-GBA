@@ -21,6 +21,10 @@ class Settings(context: Context) {
     var colorCorrect: Boolean
         get() = prefs.getBoolean("color_correct", false)
         set(v) = prefs.edit().putBoolean("color_correct", v).apply()
+    /** Show Emerald's overworld in 3D once its graphics pack is installed. */
+    var enhanced: Boolean
+        get() = prefs.getBoolean("enhanced_3d", true)
+        set(v) = prefs.edit().putBoolean("enhanced_3d", v).apply()
     var showFps: Boolean
         get() = prefs.getBoolean("show_fps", false)
         set(v) = prefs.edit().putBoolean("show_fps", v).apply()

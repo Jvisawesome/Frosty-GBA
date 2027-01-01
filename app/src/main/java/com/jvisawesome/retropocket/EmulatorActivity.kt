@@ -102,7 +102,7 @@ class EmulatorActivity : ComponentActivity(), SurfaceHolder.Callback {
             onFastForwardHold = { held -> touchHoldFastForward = held; applyFastForward() }
             onQuickSave = { quickSave() }
             onQuickLoad = { quickLoad() }
-            onLayoutChanged = { r -> NativeBridge.nativeSetViewport(r.left, r.top, r.width(), r.height()) }
+            onLayoutChanged = { pushViewport() }
         }
         val composeView = ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -119,6 +119,8 @@ class EmulatorActivity : ComponentActivity(), SurfaceHolder.Callback {
                             onToggleFastForward = { setFastForward(!fastForward); closeMenu() },
                             onReset = { NativeBridge.nativeReset(); closeMenu() },
                             onExit = { finish() },
+                            onEnhanced = ::enhancedPressed,
+                            onPackInstalled = ::packInstalled,
                             onSettingsChanged = {
                                 settings.applyToNative()
                                 applyLocalSettings()
@@ -167,6 +169,12 @@ class EmulatorActivity : ComponentActivity(), SurfaceHolder.Callback {
             return
         }
         library.markPlayed(rom)
+        if (NativeBridge.nativeCanEnhance()) {
+            ui.canEnhance = true
+            ui.enhanced = settings.enhanced
+            GraphicsPack.refresh(this)
+            applyEnhanced()
+        }
     }
 
     override fun onResume() {
@@ -243,13 +251,52 @@ class EmulatorActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         if (!gameLoaded) return
+        pushViewport()
+        NativeBridge.nativeSetSurface(holder.surface)
+    }
+
+    private fun pushViewport() {
         val r = overlay.gameRect
         NativeBridge.nativeSetViewport(r.left, r.top, r.width(), r.height())
-        NativeBridge.nativeSetSurface(holder.surface)
+        if (overlay.floating) NativeBridge.nativeSetEnhancedViewport(0, 0, overlay.width, overlay.height)
+        else NativeBridge.nativeSetEnhancedViewport(0, 0, 0, 0)
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         if (gameLoaded) NativeBridge.nativeSetSurface(null)
+    }
+
+    // --------------------------------------------------------------- 3D world
+
+    private fun applyEnhanced() {
+        val root = if (ui.canEnhance && settings.enhanced) GraphicsPack.installedRoot(this) else null
+        NativeBridge.nativeSetEnhanced(root?.absolutePath ?: "")
+    }
+
+    /** The one button for everything about the 3D world. */
+    private fun enhancedPressed() {
+        when (GraphicsPack.status) {
+            GraphicsPack.Status.Installed -> {
+                settings.enhanced = !settings.enhanced
+                ui.enhanced = settings.enhanced
+                applyEnhanced()
+                closeMenu()
+            }
+            is GraphicsPack.Status.Downloading -> GraphicsPack.cancel()
+            is GraphicsPack.Status.Unpacking -> {}
+            else -> {
+                settings.enhanced = true
+                ui.enhanced = true
+                GraphicsPack.install(this)
+            }
+        }
+    }
+
+    /** The pack finished installing, maybe in the middle of playing. */
+    private fun packInstalled() {
+        if (!gameLoaded) return
+        applyEnhanced()
+        if (settings.enhanced) ui.showToast("3D world ready")
     }
 
     // ------------------------------------------------------------------ menu

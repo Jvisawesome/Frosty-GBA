@@ -6,6 +6,7 @@
 #include <string>
 
 #include "emulator.h"
+#include "enhanced/data.h"
 #include "log.h"
 
 #ifdef __ANDROID__
@@ -172,6 +173,43 @@ JNIEXPORT jintArray JNICALL BRIDGE(nativeGetFrame)(JNIEnv* env, jclass) {
     env->SetIntArrayRegion(arr, 0, 2, dims);
     env->SetIntArrayRegion(arr, 2, static_cast<jsize>(px.size()), reinterpret_cast<const jint*>(px.data()));
     return arr;
+}
+
+// ---- Enhanced mode
+
+JNIEXPORT jboolean JNICALL BRIDGE(nativeCanEnhance)(JNIEnv*, jclass) {
+    return Emulator::instance().canEnhance();
+}
+
+JNIEXPORT void JNICALL BRIDGE(nativeSetEnhanced)(JNIEnv* env, jclass, jstring root) {
+    Emulator::instance().renderer().setEnhanced(toString(env, root));
+}
+
+JNIEXPORT void JNICALL BRIDGE(nativeSetEnhancedViewport)(JNIEnv*, jclass, jint x, jint y, jint w, jint h) {
+    Emulator::instance().renderer().setEnhancedViewport({x, y, w, h});
+}
+
+JNIEXPORT jint JNICALL BRIDGE(nativeEnhancedState)(JNIEnv*, jclass) {
+    return static_cast<jint>(Emulator::instance().renderer().enhancedState());
+}
+
+// Unpacking a graphics pack: begin, add every downloaded part in order, finish.
+// Each step returns null, or what went wrong.
+JNIEXPORT jlong JNICALL BRIDGE(nativePackBegin)(JNIEnv* env, jclass, jstring root, jstring generation) {
+    return reinterpret_cast<jlong>(new e3d::PackInstaller(toString(env, root), toString(env, generation)));
+}
+
+JNIEXPORT jstring JNICALL BRIDGE(nativePackAdd)(JNIEnv* env, jclass, jlong handle, jstring file, jlong size) {
+    auto* p = reinterpret_cast<e3d::PackInstaller*>(handle);
+    return p->addPart(toString(env, file), size) ? nullptr : env->NewStringUTF(p->error().c_str());
+}
+
+// Also frees the installer, finished or not.
+JNIEXPORT jstring JNICALL BRIDGE(nativePackEnd)(JNIEnv* env, jclass, jlong handle, jboolean complete) {
+    auto* p = reinterpret_cast<e3d::PackInstaller*>(handle);
+    const std::string why = complete && !p->finish() ? p->error() : std::string();
+    delete p;
+    return why.empty() ? nullptr : env->NewStringUTF(why.c_str());
 }
 
 JNIEXPORT jfloat JNICALL BRIDGE(nativeGetFps)(JNIEnv*, jclass) {

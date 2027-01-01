@@ -52,6 +52,20 @@ object NativeBridge {
     @JvmStatic external fun nativeSetVideo(filter: Int, integerScale: Boolean, frameBlend: Boolean, colorCorrect: Boolean)
     @JvmStatic external fun nativeSetVolume(volume: Float)
     @JvmStatic external fun nativeGetFps(): Float
+
+    // --- Enhanced mode (3D overworld for Emerald)
+    /** True when the loaded game is the English Emerald cartridge. */
+    @JvmStatic external fun nativeCanEnhance(): Boolean
+    /** Folder of the installed graphics pack, or "" to show the original picture. */
+    @JvmStatic external fun nativeSetEnhanced(root: String)
+    /** Where the 3D view goes; all zero = the same place as the original picture. */
+    @JvmStatic external fun nativeSetEnhancedViewport(x: Int, y: Int, w: Int, h: Int)
+    /** 0 off, 1 original picture (battle, menu), 2 loading, 3 showing 3D. */
+    @JvmStatic external fun nativeEnhancedState(): Int
+    @JvmStatic external fun nativePackBegin(root: String, generation: String): Long
+    @JvmStatic external fun nativePackAdd(handle: Long, file: String, decodedBytes: Long): String?
+    @JvmStatic external fun nativePackEnd(handle: Long, complete: Boolean): String?
+
     /** [width, height, ARGB pixels...] of the last frame, or null. */
     @JvmStatic external fun nativeGetFrame(): IntArray?
 

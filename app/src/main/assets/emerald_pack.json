@@ -1,0 +1,104 @@
+{
+ "generation": "67eb767910bf2a74c4c2d7ace2182a904b365d7a3ce24d094b65b57a4894a2cf",
+ "source": "https://github.com/achimala/superdream",
+ "license": "CC-BY-NC-4.0",
+ "attribution": "Original Emerald enhancement artwork \u00a9 2026 Anshu Chimala and the contributing artists, where they hold rights.",
+ "parts": [
+  {
+   "url": "https://github.com/achimala/superdream/releases/download/graphics-2/1f071b826e9dd615082fcd6adca50e0902c47322932ecf8c5eb33aadea498ef3.prismpack.brd.001",
+   "sha256": "1668d43fcfb7a47a7f89448cb664c45d9f8c735507122c5046d1de70788b4fb5",
+   "bytes": 40897644,
+   "decodedBytes": 50331648
+  },
+  {
+   "url": "https://github.com/achimala/superdream/releases/download/graphics-1/3342eed2571687bc692cdcdd115de061b13ea3c3feefff170684052eb0be0dd3.prismpack.brd.002",
+   "sha256": "bcb77b6dd31c5cca62f32d2b21dc31b50ca59f6dffd9b8db78c91b80aa3989e1",
+   "bytes": 40642057,
+   "decodedBytes": 50331648
+  },
+  {
+   "url": "https://github.com/achimala/superdream/releases/download/graphics-1/3342eed2571687bc692cdcdd115de061b13ea3c3feefff170684052eb0be0dd3.prismpack.brd.003",
+   "sha256": "aceae299f45cedb96aec33ee52f4966d8a49ae0ad0d0eb12c4b5e05f7c1d5f88",
+   "bytes": 44962730,
+   "decodedBytes": 50331648
+  },
+  {
+   "url": "https://github.com/achimala/superdream/releases/download/graphics-1/3342eed2571687bc692cdcdd115de061b13ea3c3feefff170684052eb0be0dd3.prismpack.brd.004",
+   "sha256": "3510207042a35848972df3e8d21dfd619f55b5188ced12c279dce3347132605c",
+   "bytes": 49459300,
+   "decodedBytes": 50331648
+  },
+  {
+   "url": "https://github.com/achimala/superdream/releases/download/graphics-2/1f071b826e9dd615082fcd6adca50e0902c47322932ecf8c5eb33aadea498ef3.prismpack.brd.005",
+   "sha256": "7cf9482f00cea007830b33079038f717a54b521d152f50996c9736dbbfe88279",
+   "bytes": 50117787,
+   "decodedBytes": 50331648
+  },
+  {
+   "url": "https://github.com/achimala/superdream/releases/download/graphics-2/1f071b826e9dd615082fcd6adca50e0902c47322932ecf8c5eb33aadea498ef3.prismpack.brd.006",
+   "sha256": "aa9c827d3a246fd18873ed97ff4ad4802fc00cb20a428fd245a0cfec1293188c",
+   "bytes": 50300001,
+   "decodedBytes": 50331648
+  },
+  {
+   "url": "https://github.com/achimala/superdream/releases/download/graphics-2/1f071b826e9dd615082fcd6adca50e0902c47322932ecf8c5eb33aadea498ef3.prismpack.brd.007",
+   "sha256": "cbc7ed7f03d196ff4b1893190f76e1f3fe8ab53418c060f417202f5d75995bb6",
+   "bytes": 27970367,
+   "decodedBytes": 50329653
+  },
+  {
+   "url": "https://github.com/achimala/superdream/releases/download/graphics-1/3342eed2571687bc692cdcdd115de061b13ea3c3feefff170684052eb0be0dd3.prismpack.brd.008",
+   "sha256": "12cd17850dae7e036c5c17de65b2be109eb29f49ff9f61407c6b5075f8e49488",
+   "bytes": 38459480,
+   "decodedBytes": 50331648
+  },
+  {
+   "url": "https://github.com/achimala/superdream/releases/download/graphics-1/3342eed2571687bc692cdcdd115de061b13ea3c3feefff170684052eb0be0dd3.prismpack.brd.009",
+   "sha256": "27d5f6afcf58c508853d029d52d3284979c3d38bbfe6d52aa9d8ee0f91062508",
+   "bytes": 48965447,
+   "decodedBytes": 50331648
+  },
+  {
+   "url": "https://github.com/achimala/superdream/releases/download/graphics-1/3342eed2571687bc692cdcdd115de061b13ea3c3feefff170684052eb0be0dd3.prismpack.brd.010",
+   "sha256": "9bc83b0652963aa62f63092d1dd51a2fe7a29a8842135846292f56c3e2af645e",
+   "bytes": 48858911,
+   "decodedBytes": 50331648
+  },
+  {
+   "url": "https://github.com/achimala/superdream/releases/download/graphics-1/3342eed2571687bc692cdcdd115de061b13ea3c3feefff170684052eb0be0dd3.prismpack.brd.011",
+   "sha256": "3eb66ee1b093662367f782b40d0cb700d6fe8050da94b92b5a0df1f47e75f2cc",
+   "bytes": 48881917,
+   "decodedBytes": 50331648
+  },
+  {
+   "url": "https://github.com/achimala/superdream/releases/download/graphics-1/3342eed2571687bc692cdcdd115de061b13ea3c3feefff170684052eb0be0dd3.prismpack.brd.012",
+   "sha256": "824da50a0bb41d5706c0a9f4538b394c59a16ae56d75c260a71abc3345b2ee0d",
+   "bytes": 49600157,
+   "decodedBytes": 50331648
+  },
+  {
+   "url": "https://github.com/achimala/superdream/releases/download/graphics-1/3342eed2571687bc692cdcdd115de061b13ea3c3feefff170684052eb0be0dd3.prismpack.brd.013",
+   "sha256": "2cb5ef673cafc5e0e3e01a01abd576206ebbfd84f6a6c87ea0580a7dd7f98f0c",
+   "bytes": 49434558,
+   "decodedBytes": 50331648
+  },
+  {
+   "url": "https://github.com/achimala/superdream/releases/download/graphics-1/3342eed2571687bc692cdcdd115de061b13ea3c3feefff170684052eb0be0dd3.prismpack.brd.014",
+   "sha256": "54246e833fba2a8397d1f0a75b8cc91d2742fb78ed0b35e3f1c48ee8282e6d88",
+   "bytes": 48897861,
+   "decodedBytes": 50331648
+  },
+  {
+   "url": "https://github.com/achimala/superdream/releases/download/graphics-1/3342eed2571687bc692cdcdd115de061b13ea3c3feefff170684052eb0be0dd3.prismpack.brd.015",
+   "sha256": "7d393baf444852c68ba9a553c6c2de9bf69e002701f738630424726ee459dfa7",
+   "bytes": 43323947,
+   "decodedBytes": 50331648
+  },
+  {
+   "url": "https://github.com/achimala/superdream/releases/download/graphics-1/3342eed2571687bc692cdcdd115de061b13ea3c3feefff170684052eb0be0dd3.prismpack.brd.016",
+   "sha256": "9440b189227db294188c31649b7bfe578f6f6a5e3c50fd052c52951905c8c2d7",
+   "bytes": 13322648,
+   "decodedBytes": 13356762
+  }
+ ]
+}

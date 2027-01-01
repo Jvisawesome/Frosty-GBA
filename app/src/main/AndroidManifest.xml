@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Only used to download box art from the libretro-thumbnails project. -->
+    <!-- Box art from the libretro-thumbnails project, and the 3D graphics pack if you ask for it. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Touch screen not required: works on Android TV / with a controller. -->

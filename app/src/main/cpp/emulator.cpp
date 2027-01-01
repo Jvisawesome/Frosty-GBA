@@ -58,6 +58,18 @@ static void coreLog(enum retro_log_level level, const char* fmt, ...) {
 
 // ---------------------------------------------------------------- helpers
 
+static uint32_t crc32(const std::vector<uint8_t>& data) {
+    uint32_t table[256];
+    for (uint32_t i = 0; i < 256; ++i) {
+        uint32_t c = i;
+        for (int k = 0; k < 8; ++k) c = (c >> 1) ^ ((c & 1) ? 0xEDB88320u : 0);
+        table[i] = c;
+    }
+    uint32_t crc = ~0u;
+    for (uint8_t b : data) crc = table[(crc ^ b) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
 Emulator& Emulator::instance() {
     static Emulator e;
     return e;
@@ -145,6 +157,8 @@ bool Emulator::loadGame(const std::string& romPath) {
     game.data = romData_.data();
     game.size = romData_.size();
     pixelFormat8888_ = false;
+    memory_ = {};
+    emerald_ = romData_.size() == (16u << 20) && crc32(romData_) == e3d::kEmeraldCrc;
     if (!retro_load_game(&game)) {
         LOGE("Core rejected ROM %s", romPath.c_str());
         romData_.clear();
@@ -153,6 +167,7 @@ bool Emulator::loadGame(const std::string& romPath) {
     sramPath_ = saveDir_ + "/" + stripExtension(romPath) + ".srm";
     loadSram();
     updateAvInfo();
+    renderer_.setEnhancedMemory(emerald_ ? memory_ : e3d::GbaMemory());
     loaded_ = true;
     audio_.open(coreSampleRate_);
     paused_ = false;
@@ -164,6 +179,8 @@ void Emulator::unloadGame() {
     stop();
     std::lock_guard<std::mutex> lock(coreMutex_);
     writeSram(true);
+    renderer_.releaseEnhanced();   // it reads the game's memory
+    memory_ = {};
     retro_unload_game();
     loaded_ = false;
     romData_.clear();
@@ -301,6 +318,7 @@ void Emulator::threadMain() {
     auto fpsWindow = Clock::now();
     int fpsFrames = 0;
     bool wasPaused = false;
+    int skipped = 0;
 
     while (true) {
         {
@@ -330,8 +348,17 @@ void Emulator::threadMain() {
         // During fast-forward, present at most ~60 times a second; the GPU work
         // for frames nobody can see is wasted battery.
         if (!ff || now - lastPresent >= std::chrono::milliseconds(16)) {
-            renderer_.draw();
-            lastPresent = now;
+            // The 3D view costs more than the 2D picture. If it can't keep up, drop a
+            // picture now and then rather than slowing down the game and its sound.
+            const bool scene = renderer_.enhancedState() == Renderer::Enhanced::Showing;
+            if (!ff && scene && now - next > std::chrono::milliseconds(20) && skipped < 2) {
+                ++skipped;
+                renderer_.noteLateFrame();
+            } else {
+                skipped = 0;
+                renderer_.draw();
+                lastPresent = now;
+            }
         }
 
         // Frame pacing against the core's real refresh rate (59.73 Hz for GBA).
@@ -344,6 +371,7 @@ void Emulator::threadMain() {
             now = Clock::now();
             if (next < now - frameDur * 4) {
                 next = now;  // fell far behind (e.g. app was backgrounded): resync
+                if (renderer_.enhancedState() == Renderer::Enhanced::Showing) renderer_.noteLateFrame();
             } else if (next > now) {
                 std::this_thread::sleep_until(next);
             }
@@ -451,6 +479,28 @@ bool Emulator::environment(unsigned cmd, void* data) {
             return false;
         }
 
+        case RETRO_ENVIRONMENT_SET_MEMORY_MAPS: {
+            auto* maps = static_cast<const retro_memory_map*>(data);
+            memory_ = {};
+            for (unsigned i = 0; maps && i < maps->num_descriptors; ++i) {
+                const retro_memory_descriptor& m = maps->descriptors[i];
+                if (!m.ptr) continue;
+                auto* p = static_cast<const uint8_t*>(m.ptr) + m.offset;
+                if (m.start == 0x02000000 && m.len >= 0x40000) memory_.ewram = p;
+                if (m.start == 0x03000000 && m.len >= 0x8000) memory_.iwram = p;
+                if (m.start == 0x04000000 && m.len >= 0x400) memory_.io = p;
+                if (m.start == 0x05000000 && m.len >= 0x400) memory_.palette = p;
+                if (m.start == 0x06000000 && m.len >= 0x18000) memory_.vram = p;
+                if (m.start == 0x08000000) {
+                    memory_.rom = p;
+                    memory_.romSize = static_cast<uint32_t>(m.len);
+                }
+            }
+            // The core may announce this again once the game is running.
+            if (loaded_) renderer_.setEnhancedMemory(emerald_ ? memory_ : e3d::GbaMemory());
+            return true;
+        }
+
         // We report no "core options v1/v2" support, so the core falls back to
         // SET_VARIABLES, where each value string is "Description; default|other|...".
         case RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION:
@@ -524,7 +574,6 @@ bool Emulator::environment(unsigned cmd, void* data) {
         }
 
         case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
-        case RETRO_ENVIRONMENT_SET_MEMORY_MAPS:
         case RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS:
         case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME:
         case RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL:

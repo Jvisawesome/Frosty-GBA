@@ -4,6 +4,30 @@ project(retropocket C CXX)
 include(FetchContent)
 
 # ---------------------------------------------------------------------------
+# Small decoders for the Enhanced mode's graphics pack, pinned like mGBA below:
+# Brotli (MIT), LZFSE (BSD-3-Clause) and stb_image (public domain / MIT).
+# ---------------------------------------------------------------------------
+FetchContent_Declare(brotli URL https://github.com/google/brotli/archive/eb91887887564007363be8e098a1809bae3967b0.tar.gz)
+FetchContent_Declare(lzfse URL https://github.com/lzfse/lzfse/archive/e634ca58b4821d9f3d560cdc6df5dec02ffc93fd.tar.gz)
+FetchContent_Declare(stb URL https://github.com/nothings/stb/archive/21866938dc8288aec83f31bb02e655a0d3847cd7.tar.gz)
+foreach(dep brotli lzfse stb)
+    FetchContent_GetProperties(${dep})
+    if(NOT ${dep}_POPULATED)
+        FetchContent_Populate(${dep})   # sources only; their own build files aren't used
+    endif()
+endforeach()
+file(GLOB BROTLI_SOURCES ${brotli_SOURCE_DIR}/c/common/*.c ${brotli_SOURCE_DIR}/c/dec/*.c)
+add_library(packcodecs STATIC ${BROTLI_SOURCES}
+    ${lzfse_SOURCE_DIR}/src/lzfse_decode.c
+    ${lzfse_SOURCE_DIR}/src/lzfse_decode_base.c
+    ${lzfse_SOURCE_DIR}/src/lzfse_fse.c
+    ${lzfse_SOURCE_DIR}/src/lzvn_decode_base.c)
+target_include_directories(packcodecs PUBLIC
+    ${brotli_SOURCE_DIR}/c/include ${brotli_SOURCE_DIR}/c ${lzfse_SOURCE_DIR}/src ${stb_SOURCE_DIR})
+target_compile_options(packcodecs PRIVATE -O3 -w)
+set_target_properties(packcodecs PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# ---------------------------------------------------------------------------
 # Official mGBA source (MPL-2.0). Downloaded as a tarball at configure time,
 # so no git is needed on the build machine. Change MGBA_REF to update.
 # ---------------------------------------------------------------------------
@@ -55,6 +79,9 @@ add_library(retropocket SHARED
     emulator.cpp
     audio_output.cpp
     renderer.cpp
+    enhanced/data.cpp
+    enhanced/field.cpp
+    enhanced/world.cpp
     jni_bridge.cpp)
 
 set_target_properties(retropocket PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
@@ -62,6 +89,7 @@ target_include_directories(retropocket PRIVATE ${mgba_SOURCE_DIR}/src/platform/l
 target_compile_options(retropocket PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
 
 target_link_libraries(retropocket
+    packcodecs
     mgba_libretro
     android
     log

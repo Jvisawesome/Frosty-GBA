@@ -5,7 +5,7 @@ name: Build APK
 # with the APK attached.
 on:
   push:
-    branches: [main]
+    branches: [main, enhanced-3d]
     tags: ["v*"]
   workflow_dispatch:
     inputs:

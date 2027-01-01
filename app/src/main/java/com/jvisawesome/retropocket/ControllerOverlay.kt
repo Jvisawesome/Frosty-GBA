@@ -114,6 +114,9 @@ class ControllerOverlay(context: Context) : View(context) {
     // Pointer IDs currently on the menu/FF buttons (they act on press, not hold).
     private val actionPointers = HashSet<Int>()
 
+    /** The floating controls have no case around the picture, so a 3D view may fill the window. */
+    val floating: Boolean get() = !deltaActive && skin.transparent
+
     var safeInsets = Rect()
         set(v) { field = v; recompute(width, height) }
 

@@ -1,8 +1,10 @@
 #include "renderer.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
+#include "enhanced/world.h"
 #include "log.h"
 
 #ifdef __ANDROID__
@@ -26,6 +28,21 @@ void Renderer::setViewport(const Rect& r) {
 void Renderer::setAspect(float aspect) {
     std::lock_guard<std::mutex> lock(settingsMutex_);
     if (aspect > 0.1f) aspect_ = aspect;
+}
+
+void Renderer::setEnhanced(const std::string& root) {
+    std::lock_guard<std::mutex> lock(settingsMutex_);
+    enhancedRoot_ = root;
+}
+
+void Renderer::setEnhancedMemory(const e3d::GbaMemory& memory) {
+    std::lock_guard<std::mutex> lock(settingsMutex_);
+    memory_ = memory;
+}
+
+void Renderer::setEnhancedViewport(const Rect& r) {
+    std::lock_guard<std::mutex> lock(settingsMutex_);
+    enhancedViewport_ = r;
 }
 
 #ifdef __ANDROID__
@@ -123,10 +140,18 @@ struct Renderer::Impl {
     Filter appliedFilter = Filter::Nearest;
     bool filterApplied = false;
 
+    // Enhanced mode
+    e3d::World world;
+    std::string worldRoot;
+    float worldScale = 1.f;
+    int worldPixels = 0;   // size of the area the scale was chosen for
+    int lateFrames = 0;
+    double lateSince = 0;
+
     GLint uTexSize = -1, uOutSize = -1, uFilter = -1, uBlend = -1, uSwizzle = -1, uColor = -1;
 
     bool initDisplay() {
-        if (display != EGL_NO_DISPLAY) return true;
+        if (display != EGL_NO_DISPLAY) return context != EGL_NO_CONTEXT || initContext();
         display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
         if (!eglInitialize(display, nullptr, nullptr)) {
             LOGE("eglInitialize failed");
@@ -145,6 +170,10 @@ struct Renderer::Impl {
             LOGE("eglChooseConfig failed");
             return false;
         }
+        return initContext();
+    }
+
+    bool initContext() {
         const EGLint ctxAttribs[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
         context = eglCreateContext(display, config, EGL_NO_CONTEXT, ctxAttribs);
         if (context == EGL_NO_CONTEXT) {
@@ -231,6 +260,12 @@ struct Renderer::Impl {
         filterApplied = true;
     }
 
+    static void applyFilterTo(GLuint t, GLint mode) {
+        glBindTexture(GL_TEXTURE_2D, t);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mode);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, mode);
+    }
+
     void destroyGL() {
         if (program) glDeleteProgram(program);
         if (vbo) glDeleteBuffers(1, &vbo);
@@ -246,6 +281,7 @@ Renderer::Renderer() : impl_(new Impl) {}
 Renderer::~Renderer() {
     detach();
     Impl& d = *impl_;
+    d.world.releaseGL(false);
     if (d.display != EGL_NO_DISPLAY) {
         if (d.context != EGL_NO_CONTEXT) eglDestroyContext(d.display, d.context);
         eglTerminate(d.display);
@@ -287,6 +323,50 @@ void Renderer::releaseCurrent() {
     Impl& d = *impl_;
     if (d.display != EGL_NO_DISPLAY)
         eglMakeCurrent(d.display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+}
+
+void Renderer::releaseEnhanced() {
+    Impl& d = *impl_;
+    setEnhanced("");
+    setEnhancedMemory({});
+    enhancedState_ = 0;
+    if (!d.world.isOpen() && d.worldRoot.empty()) return;
+    d.worldRoot.clear();
+    // The window may be gone already. The context can still be used without one.
+    const EGLSurface s = d.surface;
+    if (d.context != EGL_NO_CONTEXT && eglMakeCurrent(d.display, s, s, d.context)) {
+        d.world.releaseGL(true);
+        glFlush();
+        eglMakeCurrent(d.display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        return;
+    }
+    // Otherwise let go of the whole context. The next window makes a new one.
+    d.world.releaseGL(false);
+    if (d.context != EGL_NO_CONTEXT && s == EGL_NO_SURFACE) {
+        eglDestroyContext(d.display, d.context);
+        d.context = EGL_NO_CONTEXT;
+        d.program = d.vbo = d.vao = 0;
+        d.tex[0] = d.tex[1] = 0;
+        d.hasFrame = false;
+    }
+}
+
+static double seconds() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void Renderer::noteLateFrame() {
+    Impl& d = *impl_;
+    const double t = seconds();
+    if (t - d.lateSince > 4) {
+        d.lateSince = t;
+        d.lateFrames = 0;
+    }
+    if (++d.lateFrames < 15 || d.worldScale < 0.45f) return;
+    d.worldScale *= 0.85f;
+    d.lateSince = t;
+    d.lateFrames = 0;
+    LOGI("Enhanced: resolution scale %.2f", d.worldScale);
 }
 
 static void makeCurrent(EGLDisplay dpy, EGLSurface surf, EGLContext ctx) {
@@ -335,13 +415,35 @@ void Renderer::draw() {
     makeCurrent(d.display, d.surface, d.context);
 
     VideoSettings s;
-    Rect area;
+    Rect area, sceneArea;
     float aspect;
+    std::string root;
+    e3d::GbaMemory memory;
     {
         std::lock_guard<std::mutex> lock(settingsMutex_);
         s = settings_;
         area = viewport_;
         aspect = aspect_;
+        sceneArea = enhancedViewport_;
+        root = enhancedRoot_;
+        memory = memory_;
+    }
+
+    if (root != d.worldRoot) {
+        d.world.releaseGL(true);
+        d.worldRoot = root;
+        if (!root.empty()) d.world.open(root);
+    }
+    bool scene = false;
+    if (!root.empty() && memory.complete()) {
+        scene = d.world.update(memory);
+        enhancedState_ = static_cast<int>(scene ? Enhanced::Showing : d.world.loading() ? Enhanced::Loading : Enhanced::Flat);
+        // Leave things as the 2D renderer expects them.
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindVertexArray(0);
+        glActiveTexture(GL_TEXTURE0);
+    } else {
+        enhancedState_ = 0;
     }
 
     EGLint winW = 0, winH = 0;
@@ -353,7 +455,31 @@ void Renderer::draw() {
     glClearColor(0.f, 0.f, 0.f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT);
 
-    if (d.hasFrame && d.texW && d.texH) {
+    if (scene) {
+        if (sceneArea.w <= 0 || sceneArea.h <= 0) sceneArea = area;
+        const int pixels = sceneArea.w * sceneArea.h;
+        if (pixels != d.worldPixels) {
+            // Full resolution up to about 2.4 megapixels; the picture is smoothed anyway.
+            d.worldPixels = pixels;
+            d.worldScale = std::min(1.f, std::sqrt(2.4e6f / std::max(1, pixels)));
+            d.lateFrames = 0;
+        }
+        e3d::View v;
+        v.x = sceneArea.x;
+        v.y = winH - (sceneArea.y + sceneArea.h);
+        v.width = sceneArea.w;
+        v.height = sceneArea.h;
+        v.windowWidth = winW;
+        v.windowHeight = winH;
+        v.textWidth = std::min(area.w, area.h * 3 / 2);
+        v.textHeight = v.textWidth * 2 / 3;
+        v.textX = area.x + (area.w - v.textWidth) / 2;
+        v.textY = winH - (area.y + (area.h + v.textHeight) / 2);
+        const bool ready = d.hasFrame && d.texW == 240 && d.texH == 160;
+        d.applyFilterTo(d.tex[d.cur], GL_LINEAR);
+        d.world.draw(v, ready ? d.tex[d.cur] : 0, d.texIs8888, d.worldScale);
+        d.filterApplied = false;
+    } else if (d.hasFrame && d.texW && d.texH) {
         // Fit the image inside the area, keeping its aspect ratio.
         float w, h;
         if (s.integerScale) {
@@ -415,6 +541,8 @@ bool Renderer::hasSurface() const { return impl_->attached; }
 void Renderer::releaseCurrent() {}
 void Renderer::upload(const void*, unsigned, unsigned, size_t, bool) {}
 void Renderer::draw() {}
+void Renderer::releaseEnhanced() {}
+void Renderer::noteLateFrame() {}
 
 #endif
 

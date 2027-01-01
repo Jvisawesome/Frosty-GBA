@@ -52,6 +52,16 @@ libmgba_libretro.so  ← official mGBA core, compiled unmodified from source
 - 5 save state slots, reset, rumble cartridge support
 - Optional real BIOS (`gba_bios.bin`); mGBA's built-in replacement is used otherwise
 
+## 3D world (Pokémon Emerald)
+With the English *Pokémon Emerald* (16 MB, CRC32 `1F1C08FB`), the pause menu has a **Get the 3D world** button.
+It downloads about 700 MB once, then shows the overworld in 3D while the original game runs underneath.
+
+- Battles, the bag and other full-screen menus show the original picture. Text boxes appear over the 3D view.
+- With the *Floating* skin the 3D view fills the whole screen. Other skins show it in their screen.
+- Installing needs about 1.4 GB free; 570 MB stay in use.
+- Based on [superdream](https://github.com/achimala/superdream). **Noncommercial use only**, see
+  [credits and licences](app/src/main/cpp/enhanced/NOTICE.md).
+
 ## Controller key map (keyboard)
 Arrows/WASD = D-pad · X/K = A · Z/J = B · Q = L · E = R · Enter = Start · Backspace = Select
 

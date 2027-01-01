@@ -40,6 +40,8 @@ public:
     bool loadGame(const std::string& romPath);
     void unloadGame();
     bool isLoaded() const { return loaded_; }
+    // The game whose overworld can be shown in 3D: English Emerald.
+    bool canEnhance() const { return loaded_ && emerald_ && memory_.complete(); }
 
     void start();   // starts the emulation thread
     void stop();    // stops it (game stays loaded)
@@ -90,6 +92,8 @@ private:
     std::atomic<bool> loaded_{false};
     std::string systemDir_, saveDir_, sramPath_;
     std::vector<uint8_t> romData_;
+    e3d::GbaMemory memory_;   // the core's own memory, read by the 3D view
+    bool emerald_ = false;
     std::string romPath_;
     std::vector<uint8_t> sramShadow_;
     double coreFps_ = 59.7275;

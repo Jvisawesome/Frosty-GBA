@@ -44,9 +44,11 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.jvisawesome.retropocket.GraphicsPack
 import com.jvisawesome.retropocket.Settings
 import kotlinx.coroutines.delay
 import java.io.File
@@ -86,6 +89,8 @@ class OverlayState {
     var fps by mutableStateOf<Float?>(null)        // null = hidden
     var snapshot by mutableStateOf<ImageBitmap?>(null)
     var slots by mutableStateOf<List<SlotInfo>>(emptyList())
+    var canEnhance by mutableStateOf(false)        // this game has a 3D world
+    var enhanced by mutableStateOf(false)
     var toast by mutableStateOf<String?>(null)
     var toastId by mutableIntStateOf(0)
 
@@ -105,6 +110,8 @@ class OverlayActions(
     val onReset: () -> Unit,
     val onExit: () -> Unit,
     val onSettingsChanged: () -> Unit,
+    val onEnhanced: () -> Unit,
+    val onPackInstalled: () -> Unit,
 )
 
 @Composable
@@ -114,6 +121,17 @@ fun GameOverlay(
     settings: Settings,
     actions: OverlayActions,
 ) {
+    if (state.canEnhance) {
+        // Starts the 3D world when an installation ends, also while the game is running.
+        var wasBusy by remember { mutableStateOf(false) }
+        val status = GraphicsPack.status
+        LaunchedEffect(status) {
+            val busy = status is GraphicsPack.Status.Downloading || status is GraphicsPack.Status.Unpacking
+            if (wasBusy && status == GraphicsPack.Status.Installed) actions.onPackInstalled()
+            wasBusy = busy
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
         state.fps?.let { fps ->
             Text(
@@ -215,6 +233,7 @@ private fun MainPage(state: OverlayState, title: String, actions: OverlayActions
                     container = MaterialTheme.colorScheme.primary, content = Color.White, tall = true,
                     onClick = actions.onResume,
                 )
+                if (state.canEnhance) EnhancedTile(state.enhanced, actions.onEnhanced)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MenuTile(Icons.Rounded.Save, "Save", Modifier.weight(1f)) { state.page = OverlayState.Page.Save }
                     MenuTile(Icons.Rounded.Download, "Load", Modifier.weight(1f)) { state.page = OverlayState.Page.Load }
@@ -259,6 +278,48 @@ private fun MainPage(state: OverlayState, title: String, actions: OverlayActions
             dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
             shape = RoundedCornerShape(28.dp),
         )
+    }
+}
+
+/** "3D world": downloads the graphics once, then switches between 3D and the original picture. */
+@Composable
+private fun EnhancedTile(on: Boolean, onClick: () -> Unit) {
+    val status = GraphicsPack.status
+    val shape = RoundedCornerShape(24.dp)
+    val active = on && status == GraphicsPack.Status.Installed
+    val container = if (active) Palette.Mint else MaterialTheme.colorScheme.surface
+    val content = if (active) Palette.Ink else MaterialTheme.colorScheme.onSurface
+    fun mb(bytes: Long) = (bytes / 1_000_000).toString()
+    val (title, detail) = when (status) {
+        GraphicsPack.Status.Installed -> (if (on) "3D world ON" else "3D world OFF") to "Tap to switch"
+        GraphicsPack.Status.Missing -> "Get the 3D world" to "${mb(GraphicsPack.downloadSize)} MB download. Wi-Fi is best."
+        is GraphicsPack.Status.Downloading ->
+            "Downloading ${mb(status.done)} of ${mb(status.total)} MB" to "You can keep playing. Tap to pause."
+        is GraphicsPack.Status.Unpacking -> "Installing..." to "Step ${status.done + 1} of ${status.total}"
+        is GraphicsPack.Status.Failed -> "3D world: try again" to status.reason
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .bouncyClick(shape, onClick = onClick)
+            .background(container, shape)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Terrain, null, tint = content, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(title, color = content, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(detail, color = content.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        if (status is GraphicsPack.Status.Downloading) {
+            Spacer(Modifier.height(10.dp))
+            LinearProgressIndicator(
+                progress = { if (status.total > 0) status.done.toFloat() / status.total else 0f },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
