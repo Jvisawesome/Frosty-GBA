@@ -21,15 +21,15 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
-          ram-size: 5120M
+          ram-size: 4096M
           heap-size: 512M
           disk-size: 9000M
           cores: 4
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           script: timeout 1500 bash smoke/run.sh || true
       - if: always()
         run: |
-          sudo apt-get install -y -q imagemagick >/dev/null; cd out; cat log.txt; for f in *.png; do convert "$f" -resize 540x540 -quality 80 "${f%.png}.jpg" || python3 -m pip install -q pillow; done; rm -f *.png u.xml; cd ..
+          sudo dmesg | tail -25 > out/dmesg.txt; ls -la /tmp/android-*/emu-crash* ~/.android/breakpad 2>/dev/null > out/crash.txt; free -m >> out/crash.txt; sudo apt-get install -y -q imagemagick >/dev/null; cd out; cat log.txt; for f in *.png; do convert "$f" -resize 540x540 -quality 80 "${f%.png}.jpg" || python3 -m pip install -q pillow; done; rm -f *.png u.xml; cd ..
           git config user.name ci; git config user.email ci@users.noreply.github.com
           git checkout -b tmp-android-smoke-out; git add -f out; git commit -qm out; git push -f origin tmp-android-smoke-out
