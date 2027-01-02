@@ -300,8 +300,8 @@
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/OpeningArt.swift
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/OrbitGym.swift
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/OutrageSurface.swift
-/home/claude/achimala/superdream/ios/Packages/Emerald/Sources/PairEffects.swift
-/home/claude/achimala/superdream/ios/Packages/Emerald/Sources/PairedBattle.swift
+/home/claude/swift/port/overlay/PairEffects.swift
+/home/claude/swift/port/overlay/PairedBattle.swift
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/PartyMenu.swift
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/PartySummary.swift
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/PartyTactics.swift

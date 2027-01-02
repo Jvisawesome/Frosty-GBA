@@ -66,7 +66,8 @@ libmgba_libretro.so  ← official mGBA core, compiled unmodified from source
 With the English *Pokémon Emerald* (16 MB, CRC32 `1F1C08FB`), the pause menu has a **Get the 3D world** button.
 It downloads about 700 MB once, then shows the overworld and battles in 3D while the original game runs underneath.
 
-- Single battles are in 3D, on phones. Double battles, the bag and other full-screen menus show the original picture.
+- Single and double battles are in 3D, on phones. The bag and other full-screen menus show the original picture.
+  In double battles the HP boxes are smaller, yours in the upper right corner, and the chosen target stands in a ring.
   Text and HP boxes appear over the 3D view. Pokémon are the pack's own stand-in designs.
 - Installed it before battles were in 3D? The button then says **Add 3D battles** and downloads the pack again.
 - **Your own models:** pause menu, *Pokémon models*. Choose `.glb` files, or a `.zip` with many of them, named after the

@@ -98,7 +98,7 @@ void readBattleWindows(const GbaMemory& m, uint8_t* mask) {
     for (unsigned i = 0; i < count; ++i) {
         const int box = static_cast<int>(m.byte(0x03005d70 + i));   // gHealthboxSpriteIds
         if (box >= 64) continue;
-        const uint8_t value = i & 1 ? 128 : 255;
+        const uint8_t value = i & 1 ? 128 : count > 2 ? 64 : 255;
         coverSprite(m, box, value, mask);
         // The right half hangs on the left one.
         const int other = static_cast<int>(m.half(0x02020630 + 68 * box + 6) & 0xff);
@@ -1580,9 +1580,20 @@ struct Battle::Impl {
             glUniform1i(over.at("uSwap"), swap ? 1 : 0);
             glUniform1f(over.at("uPart"), 1);
             screen();
-            glViewport(view.textX, std::max(view.textY, view.y + view.height - view.textHeight), view.textWidth, view.textHeight);
+            // Two against two has four HP boxes. They go smaller into the upper corners, or they'd hide who they belong to.
+            const bool pairs = std::min(4u, memory->byte(0x0202406c)) > 2;
+            const float k = pairs ? 0.66f : 1;
+            const int bw = static_cast<int>(static_cast<float>(view.textWidth) * k), bh = static_cast<int>(static_cast<float>(view.textHeight) * k);
+            const int topOfText = view.textY + view.textHeight, topOfView = std::max(topOfText, view.y + view.height);
+            glViewport(view.textX, topOfView - bh, bw, bh);
             glUniform1f(over.at("uPart"), 0.5f);
             screen();
+            if (pairs) {
+                // The player's two begin at line 60 of the game's picture. Here they face the others at the top.
+                glViewport(view.textX + view.textWidth - bw, topOfView - bh + bh * 57 / 160, bw, bh);
+                glUniform1f(over.at("uPart"), 0.25f);
+                screen();
+            }
         }
         if (timed) {
             glEndQuery(GL_TIME_ELAPSED_EXT);

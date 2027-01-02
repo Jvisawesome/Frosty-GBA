@@ -154,11 +154,17 @@ private final class Stagehand {
   }
   private func follow(_ aspect: Float) -> Bool {
     event.sample()
-    guard event.inBattle, event.duel.active else {
-      ink = BattleInk()
-      return false
+    if event.inBattle, event.duel.active {
+      if pair.active { pair.reset() }
+      return compose(aspect)
     }
-    return compose(aspect)
+    // Two against two has a reader and a stage of its own, as in Session.samplePair.
+    if !event.inBattle, pair.sample(available: { Duel.builtIn.contains($0) || Duel.catalog?.lookup($0) != nil }), pair.rendersBattle {
+      if let shown = composePair(aspect) { return shown }
+      pair.reset()
+    } else if event.inBattle, pair.active { pair.reset() }
+    ink = BattleInk()
+    return false
   }
 
   // Follows Renderer.draw line by line where a battle is on screen.
@@ -255,40 +261,18 @@ private final class Stagehand {
 
     // Out it goes.
     let b = out
-    store(frame.clip, &b.pointee.clip); store(frame.light, &b.pointee.light)
-    store([frame.player], &b.pointee.player); store([frame.eye], &b.pointee.eye)
-    let c = frame.contacts, t = frame.turf
-    store([c.0, c.1, c.2, c.3], &b.pointee.contacts)
-    store([frame.impact.source], &b.pointee.source); store([frame.impact.impulse], &b.pointee.impulse)
-    store([frame.impact.tint], &b.pointee.tint); store([t.direction], &b.pointee.direction)
-    store([t.tracks.0, t.tracks.1, t.tracks.2, t.tracks.3, t.tracks.4, t.tracks.5, t.tracks.6, t.tracks.7], &b.pointee.tracks)
-    store([t.fronts.0, t.fronts.1, t.fronts.2], &b.pointee.fronts)
-    var dojo = V4.zero, tide = V4.zero, bather = V4.zero, sea = V4(spread, 0, 0, 0)
+    send(frame)
+    var tide = V4.zero, bather = V4.zero, sea = V4(spread, 0, 0, 0)
     if let foe = poses[event.foeSlot] {
       (sea.z, sea.w) = event.duel.rare.1.hush
       sea.z = max(sea.z, event.duel.breach.dusk)
       bather = V4(foe.position.x, foe.position.y, 0, 0)
     }
-    let seconds = Float(event.tick) / 60
-    switch arena {
-    case nil, .stoneArena: break
-    case .dojoArena: dojo = V4(seconds, 0, 0, -1)
-    case .turbineArena: dojo = V4(seconds, 0, 0, -2)
-    case .strandArena:
-      dojo = V4(seconds, 0, 0, -3)
+    let dojo = court(arena, Float(event.tick) / 60, room: Int32(truncatingIfNeeded: event.room))
+    if arena == .strandArena {
       let wet = event.duel.breach.uniform(event, poses, in: environment)
       if wet.0 != .zero { (tide, bather) = wet }
       sea.y = environment.waterLevel ?? 0
-    case .cavernArena: dojo = V4(seconds, 0, 0, -4)
-    case .onsenArena: dojo = V4(seconds, 0, 0, -5)
-    case .balanceArena: dojo = V4(seconds, 0, 0, -6)
-    case .canopyArena: dojo = V4(seconds, 0, 0, -7)
-    case .orbitArena: dojo = V4(seconds, 0, 0, -8)
-    case .rocketArena: dojo = V4(seconds, 0, 0, -9)
-    case .iceArena: dojo = V4(seconds, 0, 0, -10)
-    case .leagueArena: dojo = V4(seconds, Float(event.room & 3), 0, -11)
-    case .crownArena: dojo = V4(seconds, 0, 0, -12)
-    case .quayArena: dojo = V4(seconds, 0, 0, -13)
     }
     store([dojo], &b.pointee.dojo); store([tide], &b.pointee.tide)
     store([bather], &b.pointee.bather); store([sea], &b.pointee.sea)
@@ -299,21 +283,7 @@ private final class Stagehand {
     let near = poses[event.allySlot]?.position ?? BattleStage.origin, far = poses[event.foeSlot]?.position ?? BattleStage.origin
     store([V4(near.x, near.y, far.x, far.y)], &b.pointee.foes)
     actors(poses, species, wardrobe, palettes, rescue, pitch == nil ? nil : wallyName)
-    let strokes = ink.vertices.count
-    if strokes > inkCapacity {
-      inkRoom.deallocate()
-      inkCapacity = strokes * 3 / 2
-      inkRoom = .allocate(capacity: inkCapacity)
-    }
-    for (i, v) in ink.vertices.enumerated() {
-      var s = SdInk()
-      s.position = (v.position.x, v.position.y, v.position.z)
-      s.color = (v.color.x, v.color.y, v.color.z, v.color.w)
-      s.brush = (v.brush.x, v.brush.y, v.brush.z, v.brush.w)
-      inkRoom[i] = s
-    }
-    b.pointee.ink = UnsafePointer(inkRoom)
-    b.pointee.inkCount = Int32(strokes)
+    strokes()
     return true
   }
 
@@ -337,6 +307,191 @@ private final class Stagehand {
       let k = near + (far - near) * u * u * (3 - 2 * u)
       // What falls from far above still starts there.
       ink.vertices[i].position.y = p.y < 1.6 ? max(0, p.y) * k + min(0, p.y) : 1.6 * k + (p.y - 1.6)
+    }
+  }
+
+  private func send(_ frame: MeadowFrame) {
+    let b = out
+    store(frame.clip, &b.pointee.clip); store(frame.light, &b.pointee.light)
+    store([frame.player], &b.pointee.player); store([frame.eye], &b.pointee.eye)
+    let c = frame.contacts, t = frame.turf
+    store([c.0, c.1, c.2, c.3], &b.pointee.contacts)
+    store([frame.impact.source], &b.pointee.source); store([frame.impact.impulse], &b.pointee.impulse)
+    store([frame.impact.tint], &b.pointee.tint); store([t.direction], &b.pointee.direction)
+    store([t.tracks.0, t.tracks.1, t.tracks.2, t.tracks.3, t.tracks.4, t.tracks.5, t.tracks.6, t.tracks.7], &b.pointee.tracks)
+    store([t.fronts.0, t.fronts.1, t.fronts.2], &b.pointee.fronts)
+  }
+  private func strokes() {
+    let b = out
+    let strokes = ink.vertices.count
+    if strokes > inkCapacity {
+      inkRoom.deallocate()
+      inkCapacity = strokes * 3 / 2
+      inkRoom = .allocate(capacity: inkCapacity)
+    }
+    for (i, v) in ink.vertices.enumerated() {
+      var s = SdInk()
+      s.position = (v.position.x, v.position.y, v.position.z)
+      s.color = (v.color.x, v.color.y, v.color.z, v.color.w)
+      s.brush = (v.brush.x, v.brush.y, v.brush.z, v.brush.w)
+      inkRoom[i] = s
+    }
+    b.pointee.ink = UnsafePointer(inkRoom)
+    b.pointee.inkCount = Int32(strokes)
+  }
+
+  // MARK: Two against two
+
+  private let pair = PairedBattle()
+  private var looks = [Int32: SpeciesAppearance]()
+  private var pairFailed = Set<URL>()
+  private var doubles = false
+  private func costume(_ slot: Int32) -> SpeciesAppearance? { doubles ? looks[slot] : event.duel.costumes[slot] }
+  private func performer(_ slot: Int32) -> Encounter { doubles ? pair.effects.actor(slot) : event.performer(slot) }
+
+  /// The same for the four of a double battle: the paired half of Renderer.draw and of Session. Nil if it can't be shown.
+  func composePair(_ aspect: Float) -> Bool? {
+    guard let rescue = model("rescue") else { return nil }
+    doubles = true
+    defer { doubles = false }
+    let battle = pair.state.battle
+    let arena = Encounter.Arena(trainer: -1, map: battle.origin)
+    if arena == .strandArena, !strandTried { loadStrand() }
+
+    // Who wears what.
+    var species = [Int32: Int32](), wardrobe = [Int32: (name: String, actor: UInt32, model: PortModel)]()
+    for fighter in pair.fighters where !fighter.live.absent {
+      let slot = Int32(12000 + fighter.id), id = fighter.species, mon = fighter.live.mon
+      if Duel.builtIn.contains(id), !SpeciesAppearance.isShiny(personality: mon.personality, trainerID: mon.trainerID),
+        Duel.catalog?.owns(id) != true {
+        looks[slot] = nil
+        species[slot] = id
+        wardrobe[slot] = ("rescue", UInt32(id), rescue)
+        continue
+      }
+      guard let look = Duel.catalog?.lookup(fighter.live), !pairFailed.contains(look.directory) else { return nil }
+      looks[slot] = look
+      species[slot] = id
+      let own = look.directory.deletingLastPathComponent().lastPathComponent == "own"
+      let name = (own ? "../own/" : "dex/") + look.directory.lastPathComponent
+      guard let pack = model(name) else {
+        if loading { return showing }
+        pairFailed.insert(look.directory)
+        return nil
+      }
+      wardrobe[slot] = (name, pack.scene.chunks.first?.actor ?? 0, pack)
+    }
+
+    // Four share the court: the largest are held to what a lane has room for.
+    var fits = [Int32: Float]()
+    for (slot, id) in species {
+      let i = Int(slot - 12000), body = BattleStage.body(id, looks[slot])
+      let size = body.high - body.low
+      let fit = min(1, 2.3 / max(size.x, size.z, 0.1), 2.7 / max(size.y, 0.1))
+      fits[slot] = fit
+      PairedBattle.tall[i] = body.top.y * fit
+      PairedBattle.half[i] = body.half * fit
+      PairEffects.front[i] = body.front * fit
+      PairEffects.rate[i] = min(2.1, max(0.5, body.top.y * fit / 1.25))
+    }
+    var poses = [Int32: Pose]()
+    for instance in pair.instances {
+      let slot = Int32(12000 + instance.id)
+      var pose = instance.pose
+      pose.scale *= fits[slot] ?? 1
+      // The game shows the chosen target by blinking it. Here it glows.
+      if pair.selectedTarget == instance.id { pose.flash = max(pose.flash, 0.30 + 0.22 * sin(Float(battle.frame % 360) * .pi / 18)) }
+      else if pair.page?.mode == .moves || pair.page?.mode == .target, pair.state.preview & (1 << instance.id) != 0 {
+        pose.flash = max(pose.flash, 0.14 + 0.10 * sin(Float(battle.frame % 360) * .pi / 18))
+      }
+      poses[slot] = pose
+    }
+    if let grip = rescue.scene.grip { pair.stageThrow(grip, &poses) }
+
+    var palettes = [Int32: [Mat]]()
+    for (slot, wear) in wardrobe {
+      guard poses[slot] != nil, let id = species[slot], let joints = wear.model.scene.rigs?[String(wear.actor)],
+        !joints.isEmpty, joints.count <= 64 else { continue }
+      let actor = performer(slot), look = looks[slot], grown = BattleStage.body(id, look).grown
+      let bones: [Mat]?
+      if wear.name == "rescue" {
+        switch id {
+        case 283: bones = MudkipRig.palette(joints, id, actor)
+        case 280: bones = TorchicRig.palette(joints, id, actor)
+        default: bones = RescueRig.palette(joints, id, actor, cheer: 0)
+        }
+      } else if look?.pack.usesPackRig == true || look?.pack.motion == "joints" {
+        bones = wear.model.palette(joints, actor, side: actor.ally.species == id ? 1 : -1)
+      } else { bones = FighterRigs.bySpecies[id]?(joints, id, actor) }
+      guard let bones else { continue }
+      let palette = Stature.grow(bones, grown)
+      palettes[slot] = palette
+      BattleStage.observe(slot, id, look, palette, size: fits[slot] ?? 1, hold: pair.effects.performer != nil)
+    }
+
+    var frame = MeadowFrame()
+    // The top of the picture is left to the HP boxes, two in each corner.
+    let width = CGFloat(aspect) * 1000, view = CGRect(x: 0, y: 0, width: width, height: 1000)
+    let boxes = CGFloat(min(250, 20 + 140 * aspect))
+    let lens = pair.camera(in: CGRect(x: 0, y: boxes, width: width, height: 955 - boxes), viewport: view)
+    frame.eye = lens.eye
+    frame.clip = lens.clip
+    frame.light = sunView
+    frame.player = V4(10, 15, Float(battle.frame) / 60, aspect)
+    frame.turf = pair.effects.paint(&ink, poses, palettes, V3(lens.eye.x, lens.eye.y, lens.eye.z), quiet: false)
+    // And it stands in a ring, like a target. A move that hits several shows one around each.
+    let aimed = pair.page?.mode == .target || pair.page?.mode == .moves ? pair.state.preview : 0
+    for i in 0..<4 where aimed & (1 << i) != 0 || pair.selectedTarget == i {
+      guard let p = poses[Int32(12000 + i)] else { continue }
+      let reach = max(0.34, PairedBattle.half[i] + 0.16), turn = Float(battle.frame % 90) / 90
+      let tint = i % 2 == 0 ? V4(0.35, 1, 0.6, 1) : V4(1, 0.62, 0.16, 1)
+      for k in 0..<2 {
+        ink.spiral(V3(p.position.x, 0.06, p.position.y), axis: V3(0, 1, 0), progress: (turn + Float(k) * 0.5).truncatingRemainder(dividingBy: 1),
+                   radius: reach, pitch: 0.05, tint: tint, count: 3)
+      }
+    }
+    frame.impact = ink.impact
+    func mark(_ i: Int32) -> V4 {
+      guard let p = poses[12000 + i], let id = species[12000 + i], p.scale > 0.01 else { return .zero }
+      let body = BattleStage.body(id, looks[12000 + i])
+      let radius = min(1.3, max(0.14, 0.75 * min(body.half, max(body.front, body.back)))) * p.scale
+      return V4(p.position.x, p.position.y, 1 / (radius * radius), 0.71 / (1 + 4 * max(0, p.lift)))
+    }
+    frame.contacts = (mark(0), mark(1), mark(2), mark(3))
+
+    let b = out
+    send(frame)
+    store([court(arena, Float(battle.frame % 216000) / 60, room: battle.origin >> 8)], &b.pointee.dojo)
+    store([V4.zero], &b.pointee.tide); store([V4.zero], &b.pointee.bather)
+    let sea = arena == .strandArena ? ArenaSurface.environment(strand: strand, swimmer: false, scale: 1).waterLevel ?? 0 : 0
+    store([V4(1, sea, 0, 0)], &b.pointee.sea)
+    b.pointee.spread = 1
+    b.pointee.arena = arena.flatMap { arenas.firstIndex(of: $0) }.map(Int32.init) ?? -1
+    b.pointee.tick = Int32(truncatingIfNeeded: battle.frame)
+    b.pointee.mode = 3
+    let marks = PairedBattle.marks, near = (marks[0] + marks[2]) * 0.5, far = (marks[1] + marks[3]) * 0.5
+    store([V4(near.x, near.y, far.x, far.y)], &b.pointee.foes)
+    actors(poses, species, wardrobe, palettes, rescue, nil)
+    strokes()
+    return true
+  }
+
+  private func court(_ arena: Encounter.Arena?, _ seconds: Float, room: Int32) -> V4 {
+    switch arena {
+    case nil, .stoneArena: return .zero
+    case .dojoArena: return V4(seconds, 0, 0, -1)
+    case .turbineArena: return V4(seconds, 0, 0, -2)
+    case .strandArena: return V4(seconds, 0, 0, -3)
+    case .cavernArena: return V4(seconds, 0, 0, -4)
+    case .onsenArena: return V4(seconds, 0, 0, -5)
+    case .balanceArena: return V4(seconds, 0, 0, -6)
+    case .canopyArena: return V4(seconds, 0, 0, -7)
+    case .orbitArena: return V4(seconds, 0, 0, -8)
+    case .rocketArena: return V4(seconds, 0, 0, -9)
+    case .iceArena: return V4(seconds, 0, 0, -10)
+    case .leagueArena: return V4(seconds, Float(room & 3), 0, -11)
+    case .crownArena: return V4(seconds, 0, 0, -12)
+    case .quayArena: return V4(seconds, 0, 0, -13)
     }
   }
 
@@ -418,7 +573,7 @@ private final class Stagehand {
   ) {
     var sample = BattleFrame()
     var falling: Float = 0
-    if battleRead(&sample) {
+    if !doubles, battleRead(&sample) {
       let near = sample.battlers.0, owner = near.mon.personality, attack = near.stages.1
       var start = drop?.owner == owner ? drop?.start : nil
       if let old = drop, old.owner == owner, attack < old.attack, sample.battlers.1.ability == 22 { start = sample.frame }
@@ -448,20 +603,20 @@ private final class Stagehand {
       (a.phase, a.weight) = (p.phase, p.weight)
       a.eyes = (p.eyes.x, p.eyes.y)
       a.action = (p.action.x, p.action.y, p.action.z, p.action.w)
-      if palettes[slot] == nil, let id = species[slot] { a.scale *= BattleStage.body(id, event.duel.costumes[slot]).grown }
+      if palettes[slot] == nil, let id = species[slot] { a.scale *= BattleStage.body(id, costume(slot)).grown }
       if let bones = palettes[slot] {
         a.bones = Int32(min(bones.count, Int(SdMaxBones)))
         withUnsafeMutableBytes(of: &a.palette) { room in
           bones.withUnsafeBytes { room.copyMemory(from: UnsafeRawBufferPointer(rebasing: $0.prefix(room.count))) }
         }
       }
-      if let shine = event.duel.shine(slot, ally: event.allySlot, foe: event.foeSlot) {
+      if !doubles, let shine = event.duel.shine(slot, ally: event.allySlot, foe: event.foeSlot) {
         a.shine = shine.clock + (shine.long ? 2048 : 0)
         a.tall = shine.tall
       }
-      if slot == event.allySlot { a.drop = falling }
-      if let costume = event.duel.costumes[slot], let id = species[slot] {
-        let actor = event.performer(slot), iris = costume.materials.contains(where: { $0.isIris })
+      if !doubles, slot == event.allySlot { a.drop = falling }
+      if let costume = costume(slot), let id = species[slot] {
+        let actor = performer(slot), iris = costume.materials.contains(where: { $0.isIris })
         var faces = [(Float, Float, Float)](repeating: (0, 0, 0), count: 1)
         for material in costume.materials.prefix(Int(SdMaxFaces) - 1) {
           guard let tiles = material.tiles, !(iris && tiles.feature == .eyes) else { faces.append((0, 0, 0)); continue }

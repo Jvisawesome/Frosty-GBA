@@ -13,7 +13,8 @@ namespace e3d {
 float battleRoom(const View& view);
 
 // The game's own text box, menus and HP boxes during a battle: 240x160 coverage.
-// 255, but 128 for the opponent's box, which may move to the top of a taller picture.
+// 255, but 128 for the opponents' boxes, which may move to the top of a taller picture, and 64 for
+// the player's own two in a double battle.
 void readBattleWindows(const GbaMemory& m, uint8_t* mask);
 
 // Files of the graphics pack for superdream's code. Its root is the same for everyone.

@@ -10,7 +10,7 @@ says, sixty times a second, where everything in a battle is. `app/src/main/cpp/e
   `Glue/Import.swift` is its door; the converter itself is superdream's.
 - `shaders/` turns superdream's Metal shaders into OpenGL ES 3.0: `gen.py`, then `header.py` write `battle_shaders.h`.
 
-Not ported: the filmed special moves (ordinary move animations play instead), double battles and superdream's own menus.
+Not ported: the filmed special moves (ordinary move animations play instead) and superdream's own menus.
 
 Licence: PolyForm Noncommercial 1.0.0, parts MIT, like superdream. Swift and its libraries: Apache 2.0 with Runtime
 Library Exception. ICU inside Foundation: Unicode licence.
