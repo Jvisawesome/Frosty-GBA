@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Only apps signed with the same key as this one can have it. -->
+    <permission
+        android:name="com.jvisawesome.retropocket.HAND_OVER"
+        android:protectionLevel="signature" />
+
+    <application>
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Lets Frosty Emerald copy your Emerald game, saves and 3D graphics. Read only. -->
+        <provider
+            android:name=".HandOverProvider"
+            android:authorities="com.jvisawesome.retropocket.handover"
+            android:exported="true"
+            android:permission="com.jvisawesome.retropocket.HAND_OVER" />
+    </application>
+</manifest>

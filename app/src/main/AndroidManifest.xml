@@ -19,14 +19,7 @@
         android:appCategory="game"
         android:theme="@style/AppTheme">
 
-        <activity
-            android:name=".MainActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+        <!-- The first screen of each app is in src/library and src/emerald. -->
 
         <!-- configChanges: rotating or plugging a controller must not restart the game. -->
         <activity

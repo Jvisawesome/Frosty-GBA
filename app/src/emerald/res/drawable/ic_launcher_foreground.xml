@@ -1,0 +1,25 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Frosty Emerald mark: a cut green gem with a snowflake in it. An original drawing. -->
+    <path android:fillColor="#042F25" android:fillAlpha="0.4" android:pathData="M43,27 L65,27 L82,44 L82,67 L65,84 L43,84 L26,67 L26,44 Z" />
+    <path android:fillColor="#1FAE7C" android:pathData="M43,24 L65,24 L82,41 L82,64 L65,81 L43,81 L26,64 L26,41 Z" />
+    <path android:fillColor="#8FF0C8" android:pathData="M43,24 L65,24 L60,34 L48,34 Z" />
+    <path android:fillColor="#5FDDAA" android:pathData="M43,24 L48,34 L36,46 L26,41 Z" />
+    <path android:fillColor="#3CC792" android:pathData="M65,24 L82,41 L72,46 L60,34 Z" />
+    <path android:fillColor="#2DB985" android:pathData="M26,41 L36,46 L36,59 L26,64 Z" />
+    <path android:fillColor="#178A63" android:pathData="M82,41 L82,64 L72,59 L72,46 Z" />
+    <path android:fillColor="#19936A" android:pathData="M26,64 L36,59 L48,71 L43,81 Z" />
+    <path android:fillColor="#0F7352" android:pathData="M82,64 L65,81 L60,71 L72,59 Z" />
+    <path android:fillColor="#127D5A" android:pathData="M43,81 L48,71 L60,71 L65,81 Z" />
+    <path android:fillColor="#25B883" android:pathData="M48,34 L60,34 L72,46 L72,59 L60,71 L48,71 L36,59 L36,46 Z" />
+    <group android:pivotX="54" android:pivotY="52.5" android:rotation="0">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="2.2" android:strokeLineCap="round" android:pathData="M54,39.5 L54,65.5 M54,44 L50.8,41 M54,44 L57.2,41 M54,61 L50.8,64 M54,61 L57.2,64" />
+    </group>
+    <group android:pivotX="54" android:pivotY="52.5" android:rotation="60">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="2.2" android:strokeLineCap="round" android:pathData="M54,39.5 L54,65.5 M54,44 L50.8,41 M54,44 L57.2,41 M54,61 L50.8,64 M54,61 L57.2,64" />
+    </group>
+    <group android:pivotX="54" android:pivotY="52.5" android:rotation="120">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="2.2" android:strokeLineCap="round" android:pathData="M54,39.5 L54,65.5 M54,44 L50.8,41 M54,44 L57.2,41 M54,61 L50.8,64 M54,61 L57.2,64" />
+    </group>
+</vector>

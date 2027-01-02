@@ -86,7 +86,7 @@ class EmulatorActivity : ComponentActivity(), SurfaceHolder.Callback {
             return
         }
         rom = File(path)
-        val game = library.game(rom)
+        val game = library.game(rom).let { if (BuildConfig.STANDALONE) it.copy(title = getString(R.string.app_name)) else it }
         isGameBoy = game.platform != "GBA"
         playtimeMs = game.playtimeMs
 
@@ -123,7 +123,7 @@ class EmulatorActivity : ComponentActivity(), SurfaceHolder.Callback {
                             onLoadSlot = ::loadSlot,
                             onToggleFastForward = { setFastForward(!fastForward); closeMenu() },
                             onReset = { NativeBridge.nativeReset(); closeMenu() },
-                            onExit = { finish() },
+                            onExit = { leave() },
                             onEnhanced = ::enhancedPressed,
                             onPackInstalled = ::packInstalled,
                             onImportModels = { modelPicker.launch(arrayOf("*/*")) },
@@ -367,6 +367,14 @@ class EmulatorActivity : ComponentActivity(), SurfaceHolder.Callback {
             NativeBridge.nativeSetPaused(false)
             startPlayClock()
         }
+    }
+
+    /** To the library, or to the game files where this is an app of its own. */
+    private fun leave() {
+        if (BuildConfig.STANDALONE) packageManager.getLaunchIntentForPackage(packageName)?.let {
+            startActivity(it.putExtra(EXTRA_SETUP, true))
+        }
+        finish()
     }
 
     private fun refreshSlots() {
@@ -614,6 +622,7 @@ class EmulatorActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     companion object {
         const val EXTRA_ROM_PATH = "rom_path"
+        const val EXTRA_SETUP = "setup"
         private const val SLOTS = 6
     }
 }

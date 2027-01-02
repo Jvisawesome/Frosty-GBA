@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import com.jvisawesome.retropocket.BuildConfig
 import com.jvisawesome.retropocket.DeltaSkinPack
 import com.jvisawesome.retropocket.DeltaSkins
 import com.jvisawesome.retropocket.SkinSystem
@@ -164,7 +165,7 @@ private fun SettingsBody(
     var skinTab by remember { mutableIntStateOf(0) }
 
     Section("Handheld skin", Palette.Frost) {
-        ChoiceRow(Icons.Rounded.Palette, "Skin for", listOf("GBA games", "Game Boy games"), skinTab) { skinTab = it }
+        if (!BuildConfig.STANDALONE) ChoiceRow(Icons.Rounded.Palette, "Skin for", listOf("GBA games", "Game Boy games"), skinTab) { skinTab = it }
         if (skinTab == 0) {
             SkinPicker(skin, SkinSystem.GBA) { skin = it; s.skin = it; onChanged() }
         } else {
@@ -191,11 +192,11 @@ private fun SettingsBody(
     }
 
     Section("Performance", Palette.Sun) {
-        ChoiceRow(Icons.Rounded.Bolt, "Idle loop removal", listOf("Known", "Detect", "Off"), idle) {
+        if (!BuildConfig.STANDALONE) ChoiceRow(Icons.Rounded.Bolt, "Idle loop removal", listOf("Known", "Detect", "Off"), idle) {
             idle = it; s.idleOptimization = Settings.IDLE_VALUES[it]; onChanged()
         }
-        Hint("Skips wasted work while games wait. \"Off\" is the most accurate.")
-        ChoiceRow(Icons.Rounded.SkipNext, "Frameskip", listOf("Off", "1", "2", "3"), skip) {
+        if (!BuildConfig.STANDALONE) Hint("Skips wasted work while games wait. \"Off\" is the most accurate.")
+        if (!BuildConfig.STANDALONE) ChoiceRow(Icons.Rounded.SkipNext, "Frameskip", listOf("Off", "1", "2", "3"), skip) {
             skip = it; s.frameskip = it; onChanged()
         }
         ChoiceRow(Icons.Rounded.FastForward, "Fast-forward speed", Settings.FF_LABELS.map { if (it == "Unlimited") "Max" else it }, ff) {

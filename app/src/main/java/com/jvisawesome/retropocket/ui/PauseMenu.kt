@@ -73,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.jvisawesome.retropocket.BuildConfig
 import com.jvisawesome.retropocket.GraphicsPack
 import com.jvisawesome.retropocket.ModelImport
 import com.jvisawesome.retropocket.Settings
@@ -239,7 +240,9 @@ private fun MainPage(state: OverlayState, title: String, actions: OverlayActions
                     onClick = actions.onResume,
                 )
                 if (state.canEnhance) {
-                    EnhancedTile(state.enhanced, actions.onEnhanced)
+                    // The app of its own is always in 3D. The button is there only when something is wrong.
+                    if (!BuildConfig.STANDALONE || !state.enhanced || GraphicsPack.status != GraphicsPack.Status.Installed || !GraphicsPack.hasBattles)
+                        EnhancedTile(state.enhanced, actions.onEnhanced)
                     if (GraphicsPack.status == GraphicsPack.Status.Installed && GraphicsPack.hasBattles) ModelsTile(actions)
                 }
                 else if (state.enhanceProblem.isNotEmpty()) {
@@ -264,7 +267,7 @@ private fun MainPage(state: OverlayState, title: String, actions: OverlayActions
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MenuTile(Icons.Rounded.RestartAlt, "Restart", Modifier.weight(1f)) { confirmReset = true }
-                    MenuTile(Icons.Rounded.Home, "Library", Modifier.weight(1f), onClick = actions.onExit)
+                    MenuTile(Icons.Rounded.Home, if (BuildConfig.STANDALONE) "Game files" else "Library", Modifier.weight(1f), onClick = actions.onExit)
                 }
             }
         }

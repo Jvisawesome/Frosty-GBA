@@ -16,17 +16,31 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        ndk {
-            // arm64 = virtually every phone; x86_64 = Android Studio emulator.
-            // Add "armeabi-v7a" if you need very old 32-bit phones.
-            abiFilters += listOf("arm64-v8a", "x86_64")
-        }
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=c++_shared")
                 // To build from a local mGBA checkout instead of downloading:
                 // arguments += "-DMGBA_SOURCE_DIR=C:/path/to/mgba"
             }
+        }
+    }
+
+    // Two apps from the same code. They install side by side.
+    flavorDimensions += "app"
+    productFlavors {
+        create("emerald") {          // Frosty Emerald: one game, always in 3D
+            dimension = "app"
+            applicationId = "com.jvisawesome.frostyemerald"
+            isDefault = true
+            buildConfigField("boolean", "STANDALONE", "true")
+            ndk { abiFilters += "arm64-v8a" }          // 3D battles are arm64 only
+        }
+        create("library") {          // Frosty GBA: the emulator with its game library
+            dimension = "app"
+            buildConfigField("boolean", "STANDALONE", "false")
+            // arm64 = virtually every phone; x86_64 = Android Studio emulator.
+            // Add "armeabi-v7a" if you need very old 32-bit phones.
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         }
     }
 
@@ -59,6 +73,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         jniLibs { useLegacyPackaging = false }
