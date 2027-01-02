@@ -177,6 +177,56 @@ FieldState readField(const GbaMemory& m) {
     return s;
 }
 
+bool readMarks(const GbaMemory& m, int map, bool live, std::vector<GroundMark>& out) {
+    out.clear();
+    auto rom = [](uint32_t p) { return p >= 0x08000000 && p < 0x09000000; };
+    uint32_t layout = m.word(kMapHeader);
+    if (!live) {
+        // All map headers, by group and number. Trust the table only if it knows the current map.
+        constexpr uint32_t kGroups = 0x08486578;
+        auto header = [&](int id) -> uint32_t {
+            const uint32_t group = m.word(kGroups + 4 * (id & 255));
+            return rom(group) ? m.word(group + 4 * (id >> 8)) : 0;
+        };
+        const uint32_t save = m.word(kSavePointer);
+        if (save < 0x02000000 || save > 0x0203e000 || (save & 3)) return false;
+        const uint32_t here = header(static_cast<int>(m.half(save + 4))), there = header(map);
+        if (!rom(here) || !rom(there) || m.word(here) != layout) return false;
+        layout = m.word(there);
+    }
+    if (!rom(layout)) return false;
+    const int width = static_cast<int>(m.word(layout)), height = static_cast<int>(m.word(layout + 4));
+    if (width < 1 || height < 1 || width > 200 || height > 200 || width * height > 20000) return false;
+    const uint32_t grid = m.word(layout + 12);
+    uint32_t traits[2];
+    for (int k = 0; k < 2; ++k) {
+        const uint32_t set = m.word(layout + 16 + 4 * k);
+        if (!rom(set)) return false;
+        traits[k] = m.word(set + 16);
+        if (!rom(traits[k])) return false;
+    }
+    if (!live && !rom(grid)) return false;
+    for (int z = 0; z < height; ++z)
+        for (int x = 0; x < width; ++x) {
+            const unsigned cell = live ? m.half(0x02032318 + 2 * ((z + 7) * (width + 15) + x + 7)) : m.half(grid + 2 * (z * width + x));
+            const unsigned tile = cell & 0x3ff, trait = m.byte(traits[tile >> 9] + 2 * (tile & 511));
+            switch (trait) {
+                case 0x02: out.push_back({GroundMark::Grass, x, z, 0, 0}); break;
+                case 0x03: out.push_back({GroundMark::LongGrass, x, z, 0, 0}); break;
+                case 0x38: out.push_back({GroundMark::Ledge, x, z, 1, 0}); break;
+                case 0x39: out.push_back({GroundMark::Ledge, x, z, -1, 0}); break;
+                case 0x3a: out.push_back({GroundMark::Ledge, x, z, 0, -1}); break;
+                case 0x3b: out.push_back({GroundMark::Ledge, x, z, 0, 1}); break;
+                case 0x3c: out.push_back({GroundMark::Ledge, x, z, 1, -1}); break;
+                case 0x3d: out.push_back({GroundMark::Ledge, x, z, -1, -1}); break;
+                case 0x3e: out.push_back({GroundMark::Ledge, x, z, 1, 1}); break;
+                case 0x3f: out.push_back({GroundMark::Ledge, x, z, -1, 1}); break;
+                default: break;
+            }
+        }
+    return true;
+}
+
 bool readWindows(const GbaMemory& m, uint8_t* mask, int layer) {
     memset(mask, 0, 240 * 160);
     const unsigned display = m.half(0x04000000), control = m.half(0x04000008 + 2 * layer);
@@ -184,13 +234,15 @@ bool readWindows(const GbaMemory& m, uint8_t* mask, int layer) {
     const uint32_t screen = ((control >> 8) & 31) * 0x800, tiles = ((control >> 2) & 3) * 0x4000;
     const int hofs = static_cast<int>(m.half(0x04000010 + 4 * layer) & 511), vofs = static_cast<int>(m.half(0x04000012 + 4 * layer) & 511);
     const bool deep = control & 0x80;
+    // Maps of 512 pixels consist of several screens. Battles keep their menus far down in a tall one.
+    const int wide = control & 0x4000 ? 511 : 255, tall = control & 0x8000 ? 511 : 255;
     const uint8_t* vram = m.vram;
     bool any = false;
     for (int y = 0; y < 160; ++y) {
-        const int v = (y + vofs) & 255;
+        const int v = (y + vofs) & tall;
         for (int x = 0; x < 240;) {
-            const int u = (x + hofs) & 255;
-            const uint32_t at = screen + 2 * ((v / 8) * 32 + u / 8);
+            const int u = (x + hofs) & wide;
+            const uint32_t at = (screen + ((u >> 8) + (v >> 8) * (wide > 255 ? 2 : 1)) * 0x800 + 2 * (((v & 255) / 8) * 32 + (u & 255) / 8)) & 0xffff;
             const unsigned cell = vram[at] | (vram[at + 1] << 8);
             const int run = std::min(8 - (u & 7), 240 - x);
             if (cell & 0x3ff) {

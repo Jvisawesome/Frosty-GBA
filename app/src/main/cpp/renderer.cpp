@@ -154,14 +154,11 @@ public:
         }
         open_ = true;
         ready_ = false;
-        {
-            std::lock_guard<std::mutex> lock(packLock());
-            folder() = root;
-        }
+        e3d::setPackFolder(root);
         battle.open(root);
         // Reading the shared models takes a moment.
         loader_ = std::thread([this] {
-            sd_open((root_ + "/").c_str(), read);
+            sd_open((root_ + "/").c_str(), e3d::readPackFile);
             sd_warm();
             ready_ = true;
         });
@@ -199,24 +196,6 @@ public:
     e3d::Battle battle;
 
 private:
-    static std::mutex& packLock() { static std::mutex m; return m; }
-    static std::string& folder() { static std::string f; return f; }
-    static uint8_t* read(const char* path, size_t* size) {
-        std::string root;
-        {
-            std::lock_guard<std::mutex> lock(packLock());
-            root = folder() + "/";
-        }
-        std::string name = path;
-        if (name.compare(0, root.size(), root) == 0) name.erase(0, root.size());
-        e3d::Bytes bytes;
-        if (!e3d::Pack(folder()).read(name, bytes)) return nullptr;
-        auto* out = static_cast<uint8_t*>(malloc(bytes.size() + 1));
-        if (!out) return nullptr;
-        memcpy(out, bytes.data(), bytes.size());
-        *size = bytes.size();
-        return out;
-    }
     // A note on disk that is there only while a battle is being tried.
     std::string note() const { return root_ + ".battle"; }
     int crashes() const {
@@ -267,6 +246,7 @@ struct Renderer::Impl {
     e3d::World world;
 #ifdef RP_BATTLES
     Battles battles;
+    bool duel = false;   // a battle is on screen
 #endif
     void releaseWorlds(bool alive) {
         world.releaseGL(alive);
@@ -490,8 +470,22 @@ static double seconds() {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
+bool Renderer::halfRate() const {
+#ifdef RP_BATTLES
+    return impl_->duel && impl_->battles.battle.struggling();
+#else
+    return false;
+#endif
+}
+
 void Renderer::noteLateFrame() {
     Impl& d = *impl_;
+#ifdef RP_BATTLES
+    if (d.duel) {   // battles choose their resolution themselves
+        d.battles.battle.late();
+        return;
+    }
+#endif
     const double t = seconds();
     if (t - d.lateSince > 4) {
         d.lateSince = t;
@@ -600,6 +594,12 @@ void Renderer::draw() {
         memory = memory_;
     }
 
+#ifdef RP_BATTLES
+    if (modelsChanged_.exchange(false) && !root.empty() && root == d.worldRoot) {
+        d.battles.battle.releaseGL(true);
+        d.battles.open(root);
+    }
+#endif
     if (root != d.worldRoot) {
         d.releaseWorlds(true);
         d.worldRoot = root;
@@ -617,6 +617,9 @@ void Renderer::draw() {
         glBindVertexArray(0);
         glActiveTexture(GL_TEXTURE0);
     }
+#endif
+#ifdef RP_BATTLES
+    d.duel = duel;
 #endif
     if (duel) {
         scene = true;
@@ -654,7 +657,7 @@ void Renderer::draw() {
         const bool ready = d.hasFrame && d.texW == 240 && d.texH == 160;
         d.applyFilterTo(d.tex[d.cur], GL_LINEAR);
 #ifdef RP_BATTLES
-        if (duel) d.battles.battle.draw(v, &memory, ready ? d.tex[d.cur] : 0, d.texIs8888, d.worldScale);
+        if (duel) d.battles.battle.draw(v, &memory, ready ? d.tex[d.cur] : 0, d.texIs8888, 1);
 #endif
         if (!duel) d.world.draw(v, ready ? d.tex[d.cur] : 0, d.texIs8888, d.worldScale);
         d.filterApplied = false;
@@ -723,6 +726,7 @@ void Renderer::draw() {}
 void Renderer::releaseEnhanced() {}
 void Renderer::stepEnhanced() {}
 void Renderer::noteLateFrame() {}
+bool Renderer::halfRate() const { return false; }
 
 #endif
 

@@ -24,6 +24,7 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -70,6 +71,10 @@ class EmulatorActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     // ------------------------------------------------------------- lifecycle
+
+    private val modelPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        ModelImport.start(this, uris)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -121,6 +126,8 @@ class EmulatorActivity : ComponentActivity(), SurfaceHolder.Callback {
                             onExit = { finish() },
                             onEnhanced = ::enhancedPressed,
                             onPackInstalled = ::packInstalled,
+                            onImportModels = { modelPicker.launch(arrayOf("*/*")) },
+                            onRemoveModels = { ModelImport.removeAll(this@EmulatorActivity) },
                             onSettingsChanged = {
                                 settings.applyToNative()
                                 applyLocalSettings()
@@ -178,6 +185,7 @@ class EmulatorActivity : ComponentActivity(), SurfaceHolder.Callback {
             }
             ui.enhanced = settings.enhanced
             GraphicsPack.refresh(this)
+            ModelImport.refresh(this)
             applyEnhanced()
         } else {
             ui.enhanceProblem = NativeBridge.nativeEnhanceProblem()

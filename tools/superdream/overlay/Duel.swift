@@ -129,7 +129,7 @@ struct Duel {
     let mon = live.mon
     let id = live.displayedSpecies
     let shiny = SpeciesAppearance.isShiny(personality: mon.personality, trainerID: mon.trainerID)
-    if Self.builtIn.contains(id), !shiny {
+    if Self.builtIn.contains(id), !shiny, Self.catalog?.owns(id) != true {
       costumes.removeValue(forKey: slot)
       return true
     }
@@ -368,7 +368,7 @@ extension Duel {
     active = true
     let slots = Self.slots(a, b)
     costumes = [:]
-    for (slot, id) in [(slots.0, a), (slots.1, b)] where !Self.builtIn.contains(id) {
+    for (slot, id) in [(slots.0, a), (slots.1, b)] where !Self.builtIn.contains(id) || Self.catalog?.owns(id) == true {
       if let look = Self.catalog?.lookup(id) { costumes[slot] = look }
     }
   }

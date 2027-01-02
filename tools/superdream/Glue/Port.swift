@@ -29,6 +29,7 @@ private final class PortModel {
   let serial: Int
   private var motion: AppearanceMotion?
   nonisolated(unsafe) private static var serials = 0
+  private static let lock = NSLock()
   init?(_ root: URL) {
     guard let json = try? Packs.data(root.appendingPathComponent("scene.json")),
       var scene = try? JSONDecoder().decode(PortScene.self, from: json) else { return nil }
@@ -42,8 +43,10 @@ private final class PortModel {
       }
     }
     self.scene = scene
-    Self.serials += 1
-    serial = Self.serials
+    serial = Self.lock.withLock {
+      Self.serials += 1
+      return Self.serials
+    }
   }
   func motion(_ joints: [RescueJoint]) -> AppearanceMotion {
     if motion == nil { motion = AppearanceMotion(joints) }
@@ -65,6 +68,25 @@ private let arenas: [Encounter.Arena] = [
   .orbitArena, .iceArena, .leagueArena, .crownArena, .quayArena, .rocketArena,
 ]
 
+private final class Shelf: @unchecked Sendable {
+  private let lock = NSLock()
+  private var asked = Set<String>(), done = [String: PortModel?]()
+  func take(_ name: String) -> PortModel?? {
+    lock.withLock {
+      guard let made = done.removeValue(forKey: name) else { return .none }
+      asked.remove(name)
+      return .some(made)
+    }
+  }
+  func fetch(_ name: String, _ url: URL) {
+    guard lock.withLock({ asked.insert(name).inserted }) else { return }
+    DispatchQueue.global(qos: .userInitiated).async {
+      let made = PortModel(url)
+      self.lock.withLock { self.done.updateValue(made, forKey: name) }
+    }
+  }
+}
+
 private final class Stagehand {
   let root: URL
   let event = Encounter()
@@ -75,6 +97,10 @@ private final class Stagehand {
   let out = UnsafeMutablePointer<SdBattle>.allocate(capacity: 1)
   var vertices = [SdInk]()
   var inkRoom = UnsafeMutablePointer<SdInk>.allocate(capacity: 1), inkCapacity = 1
+
+  private let shelf = Shelf()
+  private var loading = false
+  var rehearsing = false
 
   init(_ root: URL) {
     self.root = root
@@ -87,8 +113,19 @@ private final class Stagehand {
   }
 
   func model(_ name: String) -> PortModel? {
+    loading = false
     if let known = models[name] { return known }
     if models.count > 14 { models = models.filter { $0.key == "rescue" } }
+    if !rehearsing, name != "rescue" {
+      // Opening a model takes longer than a picture may. Someone else does it.
+      if let made = shelf.take(name) {
+        models[name] = .some(made)
+        return made
+      }
+      loading = true
+      shelf.fetch(name, root.appendingPathComponent(name))
+      return nil
+    }
     let made = PortModel(root.appendingPathComponent(name))
     models[name] = .some(made)
     return made
@@ -150,8 +187,10 @@ private final class Stagehand {
       let costume = event.duel.costumes[slot]
       let built = Duel.builtIn.contains(id) && costume == nil
       let directory = costume?.directory ?? Duel.directory.appendingPathComponent(String(id))
-      let name = built ? "rescue" : "dex/" + directory.lastPathComponent
+      let home = directory.deletingLastPathComponent().lastPathComponent == "own" ? "../own/" : "dex/"
+      let name = built ? "rescue" : home + directory.lastPathComponent
       guard let pack = built ? rescue : model(name) else {
+        if loading { return showing }   // the last picture stays until they are ready
         event.duel.failed.insert(directory)
         return false
       }
@@ -168,7 +207,7 @@ private final class Stagehand {
         }
         continue
       }
-      if costume?.pack.usesPackRig == true {
+      if costume?.pack.usesPackRig == true || costume?.pack.motion == "joints" {
         let motion = pack.motion(joints)
         rigs[slot] = { motion.palette($0, side: $0.ally.species == id ? 1 : -1) }
       } else if let rig = FighterRigs.bySpecies[id] {
@@ -432,6 +471,7 @@ private let arenaNames: [UnsafeMutablePointer<CChar>?] = arenas.map { strdup($0.
   _ ally: Int32, _ foe: Int32, _ name: UnsafePointer<CChar>, _ side: Float, _ age: Int32, _ arena: Int32, _ aspect: Float
 ) -> Int32 {
   guard let hand else { return -1 }
+  hand.rehearsing = true
   let e = hand.event
   e.rehearse(ally, foe, arena: arenas.indices.contains(Int(arena)) ? arenas[Int(arena)] : nil)
   let move = BattleBeat.Move(rawValue: String(cString: name))

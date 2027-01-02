@@ -40,6 +40,15 @@ void sd_close(void);
 int sd_step(const GameSource *game, float aspect);
 const SdBattle *sd_battle(void);
 const char *sd_arena_name(int32_t index);
+/// The player's own models (GLB), converted into `own`, which must be the folder "own" beside the pack.
+/// For one thread at a time; may run beside everything above. Open answers 0 without a pack.
+int sd_models_open(const char *root, const char *own, const uint8_t *rom, int32_t size, SdReadFile reader);
+/// Who a file could be, by its name: keys separated by commas. Returns how many.
+int sd_models_match(const char *path, char *keys, int32_t room);
+/// 0 and a reason, 1 for a model without joints of its own, or 2.
+int sd_models_convert(const uint8_t *glb, int32_t size, const char *key, char *why, int32_t room);
+/// Lists the models for the next sd_open. Returns how many there are.
+int sd_models_close(const char *own);
 /// Tests only: a battle without a game.
 int sd_rehearse(int32_t ally, int32_t foe, const char *move, float side, int32_t age, int32_t arena, float aspect);
 #ifdef __cplusplus

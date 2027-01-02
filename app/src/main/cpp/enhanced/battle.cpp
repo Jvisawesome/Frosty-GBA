@@ -11,12 +11,16 @@
 #endif
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
+#define GL_GLEXT_PROTOTYPES_NONE
+#include <GLES2/gl2ext.h>
 #include <sys/stat.h>
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <map>
@@ -49,6 +53,33 @@ static void coverSprite(const GbaMemory& m, int slot, uint8_t value, uint8_t* ma
         }
 }
 
+namespace {
+std::mutex folderLock;
+std::string folder;
+}  // namespace
+
+void setPackFolder(const std::string& root) {
+    std::lock_guard<std::mutex> hold(folderLock);
+    folder = root;
+}
+
+uint8_t* readPackFile(const char* path, size_t* size) {
+    std::string root, name = path;
+    {
+        std::lock_guard<std::mutex> hold(folderLock);
+        root = folder;
+    }
+    if (name.compare(0, root.size() + 1, root + "/") == 0) name.erase(0, root.size() + 1);
+    else root.clear();   // a place of its own, such as the player's models
+    Bytes bytes;
+    if (!Pack(root).read(name, bytes)) return nullptr;
+    auto* out = static_cast<uint8_t*>(malloc(bytes.size() + 1));
+    if (!out) return nullptr;
+    memcpy(out, bytes.data(), bytes.size());
+    *size = bytes.size();
+    return out;
+}
+
 float battleRoom(const View& v) {
     if (v.height < 1 || v.textHeight < 1) return 1;
     // The box covers the lowest 48 of the 160 lines.
@@ -70,7 +101,6 @@ void readBattleWindows(const GbaMemory& m, uint8_t* mask) {
         const uint8_t value = i & 1 ? 128 : 255;
         coverSprite(m, box, value, mask);
         // The right half hangs on the left one.
-        coverSprite(m, static_cast<int>((m.half(0x02020630 + 68 * box + 2) >> 9) & 31), value, mask);
         const int other = static_cast<int>(m.half(0x02020630 + 68 * box + 6) & 0xff);
         if (other < 64) coverSprite(m, other, value, mask);
     }
@@ -208,36 +238,26 @@ precision mediump float;
 void main() {}
 )GLSL";
 
-#define FOCUS R"GLSL(
-uniform highp sampler2D uDepth;
-uniform highp mat4 uBack;
-uniform highp vec4 uAxis, uRange;
-highp float beyond(highp vec2 uv) {
-    highp vec4 q = uBack*vec4(uv*2.0-1.0, textureLod(uDepth, uv, 0.0).r, 1.0);
-    return smoothstep(uRange.x, uRange.y, dot(q.xz/q.w, uAxis.xy)-uAxis.w);
-}
-)GLSL"
+// Scenery writes how far it lies behind the two fighters into its alpha, up to this much. Creatures write 1.
+#define SOFT "0.4"
 
 const char* kHalfFS = R"GLSL(#version 300 es
 precision highp float;
 in vec2 vUv;
 uniform sampler2D uImage;
 layout(location=0) out vec4 oColor;
-)GLSL" FOCUS R"GLSL(
 void main() {
     // Sharp things carry no weight, so they cannot bleed into the blur.
     vec2 px = 1.0/vec2(textureSize(uImage, 0));
-    vec4 sum = vec4(0.0), plain = vec4(0.0);
-    float far = 0.0;
+    vec4 sum = vec4(0.0);
+    vec3 plain = vec3(0.0);
     for (int i = 0; i < 4; i++) {
-        vec2 p = vUv+px*(vec2(i&1, i>>1)-0.5);
-        vec4 c = textureLod(uImage, p, 0.0);
-        float b = beyond(p)*(1.0-c.a);
-        plain += c;
+        vec4 c = textureLod(uImage, vUv+px*(vec2(i&1, i>>1)-0.5), 0.0);
+        float b = c.a > )GLSL" SOFT R"GLSL(+0.02 ? 0.0 : min(1.0, c.a/)GLSL" SOFT R"GLSL();
+        plain += c.rgb;
         sum += vec4(c.rgb, 1.0)*b;
-        far += b;
     }
-    oColor = vec4(sum.a > 0.001 ? sum.rgb/sum.a : plain.rgb*0.25, far*0.25);
+    oColor = vec4(sum.a > 0.001 ? sum.rgb/sum.a : plain*0.25, sum.a*0.25);
 }
 )GLSL";
 
@@ -250,7 +270,8 @@ layout(location=0) out vec4 oColor;
 void main() {
     vec4 middle = textureLod(uImage, vUv, 0.0);
     vec2 px = 1.0/vec2(textureSize(uImage, 0));
-    float reach = uReach*(middle.a > 0.0 ? middle.a : 1.0);
+    if (middle.a < 0.004) { oColor = vec4(middle.rgb, 1.0); return; }
+    float reach = uReach*middle.a;
     vec4 far = vec4(0.0);
     for (int i = 0; i < 19; i++) {
         float r = i == 0 ? 0.0 : i < 7 ? 0.5 : 1.0;
@@ -271,7 +292,6 @@ uniform sampler2D uImage, uFar;
 uniform vec4 uWave, uRipple[4], uTint;
 uniform float uSoft;
 layout(location=0) out vec4 oColor;
-)GLSL" FOCUS R"GLSL(
 void main() {
     vec2 uv = vec2(vUv.x, 1.0-vUv.y), size = vec2(textureSize(uImage, 0));
     if (uRipple[3].w > 0.0) {
@@ -293,8 +313,8 @@ void main() {
     uv.y = 1.0-uv.y;
     vec4 surface = textureLod(uImage, uv, 0.0);
     vec3 c = surface.rgb;
-    if (uSoft > 0.0) c = mix(c, textureLod(uFar, uv, 0.0).rgb, uSoft*smoothstep(0.0, 0.4, beyond(uv))*(1.0-surface.a));
-    if (surface.a > 0.02) {
+    if (surface.a > 0.004 && surface.a < )GLSL" SOFT R"GLSL(+0.02) c = mix(c, textureLod(uFar, uv, 0.0).rgb, uSoft*smoothstep(0.0, 0.16, surface.a));
+    if (surface.a > 0.45) {
         vec2 px = 1.8/1870.0*max(size.x, size.y)/size;
         float coverage = min(min(textureLod(uImage, uv+px, 0.0).a, textureLod(uImage, uv-px, 0.0).a),
                              min(textureLod(uImage, uv+vec2(px.x, -px.y), 0.0).a, textureLod(uImage, uv+vec2(-px.x, px.y), 0.0).a));
@@ -324,13 +344,16 @@ void main() {
 }
 )GLSL";
 
-enum Unit { Paint, Shadow, Probes, Picture, Far, Depth, Game, Mask };
+enum Unit { Paint, Shadow, Probes, Picture, Far, Spare, Game, Mask };
 constexpr int kVertex = 20, kSkin = 8, kShadowSize = 2048;
 
 struct Chunk {
     uint32_t vertex = 0, start = 0, stride = 0, count = 0;
     int skin = -1, poses = 1, tex = 0, material = 0;
     uint32_t actor = 0;
+    // Large scenery in pieces, so that only those in the picture are drawn.
+    struct Piece { uint32_t start, count; float low[3], high[3]; };
+    std::vector<Piece> pieces;
 };
 struct Model {
     std::vector<Chunk> chunks;
@@ -377,6 +400,190 @@ void filter(GLenum target, GLint low, GLint high, GLint wrap) {
     glTexParameteri(target, GL_TEXTURE_WRAP_T, wrap);
 }
 bool isScenery(const Chunk& c) { return c.actor == 0; }
+
+int16_t coordinate(const uint8_t* v, int axis) {
+    int16_t x;
+    memcpy(&x, v + 2 * axis, 2);
+    return x;
+}
+
+// The heaps of leaves in the meadow are thousands of finely cut balls. Gives each of them only as many
+// faces as can be seen from where battles are watched. Vertices keep their look; only faces change.
+void thin(const Bytes& bytes, const Chunk& c, std::vector<uint32_t>& faces) {
+    const uint32_t points = c.stride / kVertex;
+    std::vector<uint32_t> root(points);
+    for (uint32_t i = 0; i < points; ++i) root[i] = i;
+    auto find = [&](uint32_t i) {
+        while (root[i] != i) i = root[i] = root[root[i]];
+        return i;
+    };
+    for (size_t i = 0; i < faces.size(); i += 3)
+        for (int k = 1; k < 3; ++k) {
+            const uint32_t a = find(faces[i]), b = find(faces[i + k]);
+            if (a != b) root[std::max(a, b)] = std::min(a, b);
+        }
+    // Vertices at one place belong together, even where a seam keeps two of them.
+    const uint8_t* base = bytes.data() + c.vertex;
+    {
+        std::vector<std::pair<uint64_t, uint32_t>> spots(points);
+        for (uint32_t i = 0; i < points; ++i) {
+            uint64_t at = 0;
+            memcpy(&at, base + size_t(i) * kVertex, 6);
+            spots[i] = {at, i};
+        }
+        std::sort(spots.begin(), spots.end());
+        for (uint32_t i = 1; i < points; ++i)
+            if (spots[i].first == spots[i - 1].first) {
+                const uint32_t a = find(spots[i].second), b = find(spots[i - 1].second);
+                if (a != b) root[std::max(a, b)] = std::min(a, b);
+            }
+    }
+    struct Ball { int low[3] = {32767, 32767, 32767}, high[3] = {-32768, -32768, -32768}; uint32_t faces = 0; float cells = 0; };
+    std::vector<Ball> balls(points);
+    for (uint32_t i = 0; i < points; ++i) {
+        Ball& b = balls[find(i)];
+        for (int a = 0; a < 3; ++a) {
+            const int x = coordinate(base + size_t(i) * kVertex, a);
+            b.low[a] = std::min(b.low[a], x);
+            b.high[a] = std::max(b.high[a], x);
+        }
+    }
+    for (size_t i = 0; i < faces.size(); i += 3) ++balls[find(faces[i])].faces;
+    for (Ball& b : balls) {
+        if (b.faces < 200 || b.faces > 1200) continue;   // trunks and hills stay as they are
+        const float x = (b.low[0] + b.high[0]) / 1536.f - 10, z = (b.low[2] + b.high[2]) / 1536.f - 15;
+        const float size = std::max({b.high[0] - b.low[0], b.high[1] - b.low[1], b.high[2] - b.low[2]}) / 768.f;
+        if (size > 4) continue;
+        // The camera stands within some nine units of the middle.
+        const float away = std::max(3.f, std::sqrt(x * x + z * z));
+        b.cells = std::clamp(3.2f + 15.f * size / away, 4.f, 9.f);
+    }
+    // One of the vertices of every cell stands for all in it.
+    struct Key { uint32_t ball, cell, vertex; };
+    std::vector<Key> keys;
+    keys.reserve(points);
+    for (uint32_t i = 0; i < points; ++i) {
+        const uint32_t r = find(i);
+        const Ball& b = balls[r];
+        if (b.cells <= 0) continue;
+        uint32_t cell = 0;
+        for (int a = 0; a < 3; ++a) {
+            const int span = std::max(1, std::max({b.high[0] - b.low[0], b.high[1] - b.low[1], b.high[2] - b.low[2]}));
+            cell = cell * 16 + static_cast<uint32_t>((coordinate(base + size_t(i) * kVertex, a) - b.low[a]) * b.cells / (span + 1) + 0.5f);
+        }
+        keys.push_back({r, cell, i});
+    }
+    std::sort(keys.begin(), keys.end(), [](const Key& a, const Key& b) {
+        return a.ball != b.ball ? a.ball < b.ball : a.cell != b.cell ? a.cell < b.cell : a.vertex < b.vertex;
+    });
+    std::vector<uint32_t> stand(points);
+    for (uint32_t i = 0; i < points; ++i) stand[i] = i;
+    for (size_t i = 0; i < keys.size();) {
+        size_t j = i;
+        double mean[3] = {0, 0, 0};
+        for (; j < keys.size() && keys[j].ball == keys[i].ball && keys[j].cell == keys[i].cell; ++j)
+            for (int a = 0; a < 3; ++a) mean[a] += coordinate(base + size_t(keys[j].vertex) * kVertex, a);
+        uint32_t best = keys[i].vertex;
+        double least = 1e18;
+        for (size_t k = i; k < j; ++k) {
+            double d = 0;
+            for (int a = 0; a < 3; ++a) {
+                const double e = coordinate(base + size_t(keys[k].vertex) * kVertex, a) - mean[a] / double(j - i);
+                d += e * e;
+            }
+            if (d < least) least = d, best = keys[k].vertex;
+        }
+        for (; i < j; ++i) stand[keys[i].vertex] = best;
+    }
+    size_t out = 0;
+    for (size_t i = 0; i < faces.size(); i += 3) {
+        const uint32_t a = stand[faces[i]], b = stand[faces[i + 1]], d = stand[faces[i + 2]];
+        if (a == b || b == d || a == d) continue;
+        faces[out++] = a;
+        faces[out++] = b;
+        faces[out++] = d;
+    }
+    faces.resize(out);
+}
+
+// Sorts the faces of large scenery into squares of the ground.
+void divide(const Bytes& bytes, Chunk& c, std::vector<uint32_t>& faces) {
+    constexpr float kSquare = 2.5f;
+    const uint8_t* base = bytes.data() + c.vertex;
+    struct Face { uint32_t square, at; };
+    std::vector<Face> order(faces.size() / 3);
+    for (size_t i = 0; i < order.size(); ++i) {
+        float x = 0, z = 0;
+        for (int k = 0; k < 3; ++k) {
+            const uint8_t* v = base + size_t(faces[3 * i + k]) * kVertex;
+            x += coordinate(v, 0) / 2304.f;
+            z += coordinate(v, 2) / 2304.f;
+        }
+        order[i] = {static_cast<uint32_t>(std::floor(z / kSquare) + 64) * 256 + static_cast<uint32_t>(std::floor(x / kSquare) + 64), static_cast<uint32_t>(i)};
+    }
+    std::stable_sort(order.begin(), order.end(), [](const Face& a, const Face& b) { return a.square < b.square; });
+    std::vector<uint32_t> sorted(faces.size());
+    for (size_t i = 0; i < order.size(); ++i) {
+        if (!i || order[i].square != order[i - 1].square)
+            c.pieces.push_back({static_cast<uint32_t>(3 * i), 0, {1e9f, 1e9f, 1e9f}, {-1e9f, -1e9f, -1e9f}});
+        Chunk::Piece& p = c.pieces.back();
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t v = sorted[3 * i + k] = faces[3 * order[i].at + k];
+            for (int a = 0; a < 3; ++a) {
+                const float x = coordinate(base + size_t(v) * kVertex, a) / 768.f;
+                p.low[a] = std::min(p.low[a], x);
+                p.high[a] = std::max(p.high[a], x);
+            }
+        }
+        p.count += 3;
+    }
+    faces.swap(sorted);
+}
+
+// Keeps what is drawn of the scenery and lets go of the rest.
+void lighten(Model& m, bool meadow) {
+    Bytes out;
+    std::vector<uint32_t> faces, place;
+    auto append = [&](const void* data, size_t size) {
+        const size_t at = out.size();
+        out.resize(at + size);
+        memcpy(out.data() + at, data, size);
+        return static_cast<uint32_t>(at);
+    };
+    for (Chunk& c : m.chunks) {
+        if (!isScenery(c)) {
+            const uint32_t v = append(m.bytes.data() + c.vertex, size_t(c.stride) * c.poses);
+            const uint32_t s = append(m.bytes.data() + c.start, size_t(c.count) * 4);
+            if (c.skin >= 0) c.skin = static_cast<int>(append(m.bytes.data() + c.skin, size_t(c.stride) / kVertex * kSkin));
+            c.vertex = v;
+            c.start = s;
+            continue;
+        }
+        faces.resize(c.count);
+        memcpy(faces.data(), m.bytes.data() + c.start, size_t(c.count) * 4);
+        if (meadow && c.count > 300000) thin(m.bytes, c, faces);
+        if (faces.size() > 30000) divide(m.bytes, c, faces);
+        // Only vertices still in use, in the order of their use.
+        place.assign(c.stride / kVertex, ~0u);
+        Bytes vertices;
+        uint32_t next = 0;
+        for (uint32_t& f : faces) {
+            if (place[f] == ~0u) {
+                place[f] = next++;
+                const uint8_t* from = m.bytes.data() + c.vertex + size_t(f) * kVertex;
+                vertices.insert(vertices.end(), from, from + kVertex);
+            }
+            f = place[f];
+        }
+        c.vertex = append(vertices.data(), vertices.size());
+        c.stride = static_cast<uint32_t>(vertices.size());
+        c.start = append(faces.data(), faces.size() * 4);
+        c.count = static_cast<uint32_t>(faces.size());
+        c.poses = 1;
+        c.skin = -1;
+    }
+    m.bytes.swap(out);
+}
 }  // namespace
 
 // -------------------------------------------------------------------- drawing
@@ -411,8 +618,23 @@ struct Battle::Impl {
     EGLContext side = EGL_NO_CONTEXT;
     EGLSurface sideSurface = EGL_NO_SURFACE;
     GLuint vao = 0, blank = 0, sceneBuffer[2] = {0, 0}, boneBuffer = 0, inkBuffer = 0, white = 0, probes = 0, maskTex = 0;
-    GLuint shadowTex = 0, shadowFbo = 0;
-    GLuint msFbo = 0, msColor = 0, msDepth = 0, outFbo = 0, outTex = 0, depthTex = 0, halfFbo[2] = {0, 0}, halfTex[2] = {0, 0};
+    GLuint shadowTex = 0, shadowFbo = 0, stillTex = 0, stillFbo = 0;
+    std::string stillFor;     // whose unmoving shadows `stillTex` holds
+    float stillSun[16] = {};
+    bool shown = false;       // this battle has been on screen: never fall back to the flat picture
+    SceneBlock plain{}, wide{};
+    float blur[2][4] = {};    // for things as they are, and for the enlarged floor
+
+    // Fits the resolution to what the phone can draw in time.
+    bool timers = false;
+    GLuint queries[4] = {0, 0, 0, 0};
+    unsigned asked4 = 0, answered = 0;
+    float busy = 0;           // milliseconds of the GPU for a picture
+    int sinceChange = 0;
+    float pixels = 1.7e6f;
+    PFNGLFRAMEBUFFERTEXTURE2DMULTISAMPLEEXTPROC attachMultisampled = nullptr;
+    PFNGLRENDERBUFFERSTORAGEMULTISAMPLEEXTPROC storeMultisampled = nullptr;
+    GLuint msFbo = 0, msColor = 0, msDepth = 0, outFbo = 0, outTex = 0, halfFbo[2] = {0, 0}, halfTex[2] = {0, 0};
     int targetW = 0, targetH = 0;
     bool eased = false;
     float band[2] = {0, 0};
@@ -468,8 +690,14 @@ struct Battle::Impl {
         }
         const int count = std::min(64, scene["textures"].i());
         m.images.resize(std::max(1, count));
-        for (int i = 1; i < count; ++i) pack.image(name + "/t" + std::to_string(i) + ".png", m.images[i], 2048);
+        for (int i = 1; i < count; ++i) pack.image(name + "/t" + std::to_string(i) + ".png", m.images[i], name.find("Arena") != std::string::npos ? 2048 : 1024);
         if (name == "rescue") pack.read("rescue/meadow.bin", m.probes);
+        if (name == "rescue" || name.find("Arena") != std::string::npos) {
+            // The meadow has an older floor of its own that nothing draws.
+            if (meadowIsClean(m))
+                m.chunks.erase(std::remove_if(m.chunks.begin(), m.chunks.end(), [](const Chunk& c) { return c.actor == 0 && c.material == 1; }), m.chunks.end());
+            lighten(m, name == "rescue");
+        }
         return !m.chunks.empty();
     }
     std::shared_ptr<Model> model(const std::string& name) {
@@ -624,7 +852,7 @@ struct Battle::Impl {
             if (b != GL_INVALID_INDEX) glUniformBlockBinding(p.id, b, static_cast<GLuint>(1 + i));
         }
         glUseProgram(p.id);
-        static const char* units[] = {"uPaint", "uShadow", "uProbes", "uImage", "uFar", "uDepth", "uGame", "uMask"};
+        static const char* units[] = {"uPaint", "uShadow", "uProbes", "uImage", "uFar", "uSpare", "uGame", "uMask"};
         for (int i = 0; i < 8; ++i) glUniform1i(p.at(units[i]), i);
     }
     // One of the fixed names, or v_ or c_ (shadows) + arena_material_actor.
@@ -645,6 +873,17 @@ struct Battle::Impl {
             vs = textOf(n);
             fs = n[0] == 'c' ? kShadeFS : textOf("f" + n.substr(1));
         }
+    }
+    // The generated shaders of scenery and sky, with the distance behind the fighters as their alpha.
+    static std::string softened(const std::string& name, const char* fs) {
+        std::string t = fs;
+        const bool sky = name == "sky";
+        if (!sky && (name[0] != 'v' || name.size() < 2 || name.compare(name.size() - 2, 2, "_0") != 0)) return t;
+        const size_t line = t.find('\n') + 1, end = t.rfind('}');
+        t.insert(end, sky ? "oColor.a = " SOFT ";\n"
+                          : "float soft_ = clamp((dot(vWorld.xz, uBlur.xy)-uBlur.z)*uBlur.w, 0.0, 1.0);\noColor.a = " SOFT "*soft_*soft_*(3.0-2.0*soft_);\n");
+        if (!sky) t.insert(line, "uniform highp vec4 uBlur;\n");
+        return t;
     }
     void startBuilder() {
         display = eglGetCurrentDisplay();
@@ -683,7 +922,8 @@ struct Battle::Impl {
                 }
                 const char *vs = nullptr, *fs = nullptr;
                 sources(name, vs, fs);
-                const GLuint made = build(vs, fs, name.c_str());
+                const std::string text = fs ? softened(name, fs) : std::string();
+                const GLuint made = build(vs, fs ? text.c_str() : nullptr, name.c_str());
                 glFinish();   // visible to the other context from here on
                 std::lock_guard<std::mutex> hold(buildLock);
                 built.push_back({name, made});
@@ -736,7 +976,8 @@ struct Battle::Impl {
             }
             const char *vs = nullptr, *fs = nullptr;
             sources(n, vs, fs);
-            p.id = build(vs, fs, n.c_str());
+            const std::string text = fs ? softened(n, fs) : std::string();
+            p.id = build(vs, fs ? text.c_str() : nullptr, n.c_str());
             p.failed = !p.id;
             if (p.id) adopt(p);
             return false;
@@ -793,6 +1034,24 @@ struct Battle::Impl {
         glDrawBuffers(1, &none);
         glReadBuffer(GL_NONE);
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) LOGE("Battle: incomplete shadow");
+        glGenTextures(1, &stillTex);
+        bind(Spare, stillTex);
+        glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT24, kShadowSize, kShadowSize);
+        filter(GL_TEXTURE_2D, GL_NEAREST, GL_NEAREST, GL_CLAMP_TO_EDGE);
+        glGenFramebuffers(1, &stillFbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, stillFbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, stillTex, 0);
+        glDrawBuffers(1, &none);
+        glReadBuffer(GL_NONE);
+        stillFor.clear();
+        const char* able = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
+        if (able && strstr(able, "GL_EXT_multisampled_render_to_texture")) {
+            attachMultisampled = reinterpret_cast<PFNGLFRAMEBUFFERTEXTURE2DMULTISAMPLEEXTPROC>(eglGetProcAddress("glFramebufferTexture2DMultisampleEXT"));
+            storeMultisampled = reinterpret_cast<PFNGLRENDERBUFFERSTORAGEMULTISAMPLEEXTPROC>(eglGetProcAddress("glRenderbufferStorageMultisampleEXT"));
+        }
+        timers = able && strstr(able, "GL_EXT_disjoint_timer_query");
+        if (timers) glGenQueries(4, queries);
+        asked4 = answered = 0;
         startBuilder();
         return glReady = true;
     }
@@ -800,8 +1059,8 @@ struct Battle::Impl {
     void dropTarget() {
         for (GLuint* f : {&msFbo, &outFbo, &halfFbo[0], &halfFbo[1]}) if (*f) glDeleteFramebuffers(1, f);
         for (GLuint* r : {&msColor, &msDepth}) if (*r) glDeleteRenderbuffers(1, r);
-        for (GLuint* t : {&outTex, &depthTex, &halfTex[0], &halfTex[1]}) if (*t) glDeleteTextures(1, t);
-        msFbo = outFbo = msColor = msDepth = outTex = depthTex = halfFbo[0] = halfFbo[1] = halfTex[0] = halfTex[1] = 0;
+        for (GLuint* t : {&outTex, &halfTex[0], &halfTex[1]}) if (*t) glDeleteTextures(1, t);
+        msFbo = outFbo = msColor = msDepth = outTex = halfFbo[0] = halfFbo[1] = halfTex[0] = halfTex[1] = 0;
         targetW = targetH = 0;
     }
     void target(int w, int h) {
@@ -812,17 +1071,6 @@ struct Battle::Impl {
         GLint most = 0;
         glGetIntegerv(GL_MAX_SAMPLES, &most);
         const int samples = std::min(4, static_cast<int>(most));
-        glGenRenderbuffers(1, &msColor);
-        glBindRenderbuffer(GL_RENDERBUFFER, msColor);
-        glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_SRGB8_ALPHA8, w, h);
-        glGenRenderbuffers(1, &msDepth);
-        glBindRenderbuffer(GL_RENDERBUFFER, msDepth);
-        glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH_COMPONENT24, w, h);
-        glGenFramebuffers(1, &msFbo);
-        glBindFramebuffer(GL_FRAMEBUFFER, msFbo);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msColor);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, msDepth);
-        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) LOGE("Battle: incomplete target");
         auto picture = [&](GLuint& fbo, GLuint& tex, int width, int height) {
             glGenTextures(1, &tex);
             bind(Picture, tex);
@@ -835,13 +1083,59 @@ struct Battle::Impl {
         picture(halfFbo[0], halfTex[0], (w + 1) / 2, (h + 1) / 2);
         picture(halfFbo[1], halfTex[1], (w + 1) / 2, (h + 1) / 2);
         picture(outFbo, outTex, w, h);
-        glGenTextures(1, &depthTex);
-        bind(Depth, depthTex);
-        glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT24, w, h);
-        filter(GL_TEXTURE_2D, GL_NEAREST, GL_NEAREST, GL_CLAMP_TO_EDGE);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depthTex, 0);
-        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) LOGE("Battle: incomplete copy");
+        glGenRenderbuffers(1, &msDepth);
+        glBindRenderbuffer(GL_RENDERBUFFER, msDepth);
+        if (attachMultisampled && storeMultisampled) {
+            // The phone smooths edges within its tile memory. Nothing larger ever reaches main memory.
+            storeMultisampled(GL_RENDERBUFFER, samples, GL_DEPTH_COMPONENT24, w, h);
+            attachMultisampled(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, outTex, 0, samples);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, msDepth);
+            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) return;
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, 0);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, outTex, 0);
+        }
+        glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH_COMPONENT24, w, h);
+        glGenRenderbuffers(1, &msColor);
+        glBindRenderbuffer(GL_RENDERBUFFER, msColor);
+        glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_SRGB8_ALPHA8, w, h);
+        glGenFramebuffers(1, &msFbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, msFbo);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msColor);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, msDepth);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) LOGE("Battle: incomplete target");
     }
+
+    // Reads how long earlier pictures took, and chooses the size of the next ones.
+    void adapt() {
+        while (timers && answered < asked4) {
+            GLuint ready = 0, ns = 0;
+            glGetQueryObjectuiv(queries[answered % 4], GL_QUERY_RESULT_AVAILABLE, &ready);
+            if (!ready) break;
+            glGetQueryObjectuiv(queries[answered++ % 4], GL_QUERY_RESULT, &ns);
+            GLint disjoint = 0;
+            glGetIntegerv(GL_GPU_DISJOINT_EXT, &disjoint);
+            const float ms = static_cast<float>(ns) * 1e-6f;
+            if (!disjoint && ms > 0.05f && ms < 500) busy = busy > 0 ? busy + (ms - busy) * 0.15f : ms;
+        }
+        if (++sinceChange < 24 || busy <= 0) return;
+        const bool over = busy > 12.f, under = busy < 7.f && sinceChange > 180;
+        if (!over && !under) return;
+        const float want = std::clamp(pixels * std::clamp(9.5f / busy, 0.45f, 1.25f), kFewest, 2.4e6f);
+        if (std::fabs(want / pixels - 1) > 0.08f) {
+            pixels = want;
+            busy = 0;
+        }
+        sinceChange = 0;
+    }
+    static constexpr float kFewest = 0.45e6f;
+    // Without a clock on the GPU: the game noticed that pictures come late.
+    void late() {
+        if (timers && busy > 0) return;
+        if (sinceChange < 24) return;
+        pixels = std::max(kFewest, pixels * 0.75f);
+        sinceChange = 0;
+    }
+    bool struggling() const { return pixels <= kFewest * 1.1f && busy > 15; }
 
     bool update(const SdBattle& b) {
         ++clock;
@@ -853,7 +1147,7 @@ struct Battle::Impl {
         std::string place = name ? name : "";
         const size_t tail = place.find("Arena");
         if (tail != std::string::npos) place.resize(tail);
-        if (place != arena) eased = false;
+        if (place != arena) eased = shown = false;
         arena = place;
         if (!setup()) return false;
 
@@ -883,8 +1177,9 @@ struct Battle::Impl {
             } else ++it;
         }
 
-        std::vector<std::string> names = {"ink", "half", "blur", "lens", "overlay", "sky"};
+        std::vector<std::string> names = {"ink", "half", "blur", "lens", "overlay", "sky"}, later;
         const auto floor = models.find(arena.empty() ? "rescue" : arena + "Arena");
+        const bool floorReady = floor != models.end() && floor->second->ready;
         if (floor != models.end()) {
             const bool clean = meadowIsClean(*floor->second);
             for (const Chunk& c : floor->second->chunks) {
@@ -896,11 +1191,21 @@ struct Battle::Impl {
         for (int i = 0; i < 2; ++i) names.push_back(key(i, 8, 256));
         for (int k = 0; k < b.actorCount; ++k)
             for (int i = 0; i < 2; ++i) names.push_back(key(i, materialOf(b.actors[k]), classOf(b.actors[k])));
-        return prepare(names) && all;
+        // Whoever may still come on: a ball, a trainer.
+        for (int i = 0; i < 2; ++i) {
+            later.push_back(key(i, 12, 401));
+            later.push_back(key(i, 8, 410));
+        }
+        const bool built = prepare(names);
+        if (built) prepare(later);
+        if (built && all) shown = true;
+        // Once the fight is on screen it stays there. Someone new appears as soon as they are loaded.
+        return shown && floorReady && have("lens") && have("half") && have("blur") && have("overlay");
     }
     // Ahead of the first battle: what all of them share.
     void warm() {
         ++clock;
+        shown = false;
         if (!setup()) return;
         if (!model("rescue")) return;
         if (!send(*models["rescue"])) return;
@@ -930,7 +1235,7 @@ struct Battle::Impl {
     }
     static std::string path(const SdActor& a) { return std::string(a.path, strnlen(a.path, sizeof(a.path))); }
 
-    void mesh(const Model& m, const Chunk& c, int pose, int next) {
+    void arrays(const Model& m, const Chunk& c, int pose, int next) {
         glBindBuffer(GL_ARRAY_BUFFER, m.buffer);
         const size_t a = c.vertex + static_cast<size_t>(pose) * c.stride, b = c.vertex + static_cast<size_t>(next) * c.stride;
         glVertexAttribPointer(0, 3, GL_SHORT, GL_FALSE, kVertex, offset(a));
@@ -951,9 +1256,30 @@ struct Battle::Impl {
             }
         }
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m.buffer);
+    }
+    void mesh(const Model& m, const Chunk& c, int pose, int next) {
+        arrays(m, c, pose, next);
         glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(c.count), GL_UNSIGNED_INT, offset(c.start));
     }
+    static bool inPicture(const float* clip, const Chunk::Piece& p) {
+        // Outside when all corners lie beyond the same side.
+        int out[5] = {0, 0, 0, 0, 0};
+        for (int i = 0; i < 8; ++i) {
+            const float v[3] = {i & 1 ? p.high[0] : p.low[0], i & 2 ? p.high[1] : p.low[1], i & 4 ? p.high[2] : p.low[2]};
+            float q[4];
+            for (int k = 0; k < 4; ++k) q[k] = clip[k] * v[0] + clip[4 + k] * v[1] + clip[8 + k] * v[2] + clip[12 + k];
+            out[0] += q[0] < -q[3];
+            out[1] += q[0] > q[3];
+            out[2] += q[1] < -q[3];
+            out[3] += q[1] > q[3];
+            out[4] += q[3] < 0.01f;
+        }
+        for (int n : out) if (n == 8) return false;
+        return true;
+    }
+    std::vector<std::pair<float, const Chunk::Piece*>> order;
 
+    size_t drawn = 0;   // faces in the last picture
     void drawFloor(bool cast) {
         const auto it = models.find(arena.empty() ? "rescue" : arena + "Arena");
         if (it == models.end() || !it->second->ready) return;
@@ -969,7 +1295,26 @@ struct Battle::Impl {
             const GLuint t = c.tex < static_cast<int>(m.textures.size()) ? m.textures[c.tex] : 0;
             bind(Paint, t ? t : white);
             glUniform1f(p.at("draw_.uTextured"), t ? 1.f : 0.f);
-            mesh(m, c, 0, 0);
+            if (!cast) glUniform4fv(p.at("uBlur"), 1, blur[arena.empty() ? 0 : 1]);
+            if (cast || c.pieces.empty()) {
+                mesh(m, c, 0, 0);
+                drawn += c.count / 3;
+                continue;
+            }
+            arrays(m, c, 0, 0);
+            order.clear();
+            const SceneBlock& f = arena.empty() ? plain : wide;   // only arenas are enlarged
+            for (const Chunk::Piece& q : c.pieces)
+                if (inPicture(f.clip, q)) {
+                    const float x = (q.low[0] + q.high[0]) / 2 - f.eye[0], z = (q.low[2] + q.high[2]) / 2 - f.eye[2];
+                    order.push_back({x * x + z * z, &q});
+                }
+            // What is near hides the rest.
+            std::sort(order.begin(), order.end(), [](auto& a, auto& b) { return a.first < b.first; });
+            for (auto& q : order) {
+                glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(q.second->count), GL_UNSIGNED_INT, offset(c.start + 4ull * q.second->start));
+                drawn += q.second->count / 3;
+            }
         }
     }
 
@@ -1021,6 +1366,7 @@ struct Battle::Impl {
                 glUniform4fv(p.at("draw_.uAction"), 1, action);
                 glUniform4fv(p.at("draw_.uExpression"), 1, expression);
                 const GLuint t = c.tex < static_cast<int>(m.textures.size()) ? m.textures[c.tex] : 0;
+                drawn += c.count / 3;
                 glUniform1f(p.at("draw_.uTextured"), t ? 1.f : 0.f);
                 bind(Paint, t ? t : white);
                 mesh(m, c, pose, next);
@@ -1035,12 +1381,10 @@ struct Battle::Impl {
         return std::sqrt(x * x + y * y + z * z);
     }
     // Where the blur behind the two begins. Follows superdream's MeadowFocus.
-    struct Focus { Mat4 back; float axis[4], range[4], reach; };
+    struct Focus { float axis[2], from, reach; };
     Focus focus(int h) {
         Focus f{};
         const float* c = now.clip;
-        f.back = inverse(from(c));
-        // Depth is stored the GL way round: 0..1 of the texture is Metal's own depth.
         float ax = c[3], az = c[11];
         const float n = std::max(1e-6f, std::sqrt(ax * ax + az * az));
         ax /= n;
@@ -1055,27 +1399,26 @@ struct Battle::Impl {
             near = std::min(near, c[3] * now.foes[2 * i] + c[7] * 0.5f + c[11] * now.foes[2 * i + 1] + c[15]);
         near = std::max(near, 0.1f);
         const float tile = tall(c) / near * static_cast<float>(h) * 0.5f;
-        f.axis[0] = ax, f.axis[1] = az, f.axis[2] = band[0], f.axis[3] = band[1];
-        f.range[0] = 1.6f, f.range[1] = 9, f.range[3] = near;
+        f.axis[0] = ax, f.axis[1] = az, f.from = band[1];
         f.reach = 0.0048f * tile;
         return f;
     }
-    void setFocus(Program& p, const Focus& f) {
-        glUniformMatrix4fv(p.at("uBack"), 1, GL_FALSE, f.back.m);
-        glUniform4fv(p.at("uAxis"), 1, f.axis);
-        glUniform4fv(p.at("uRange"), 1, f.range);
-    }
     static void screen() { glDrawArrays(GL_TRIANGLES, 0, 3); }
 
-    void draw(const View& view, const GbaMemory* memory, GLuint game, bool swap, float scale) {
+    void draw(const View& view, const GbaMemory* memory, GLuint game, bool swap, float most) {
         if (view.width < 2 || view.height < 2) return;
+        adapt();
+        const float scale = most < 0 ? -most : std::min(1.f, std::sqrt(pixels / (static_cast<float>(view.width) * view.height)));
         const int w = std::max(2, static_cast<int>(view.width * scale)), h = std::max(2, static_cast<int>(view.height * scale));
+        const bool timed = timers && asked4 - answered < 4;
+        if (timed) glBeginQuery(GL_TIME_ELAPSED_EXT, queries[asked4 % 4]);
+        drawn = 0;
         // The fight goes above the text box, and the scene simply continues behind the box.
         if (memory) {
             const float room = battleRoom(view);
             for (int c = 0; c < 4; ++c) now.clip[4 * c + 1] = now.clip[4 * c + 1] * room + (1 - room) * now.clip[4 * c + 3];
         }
-        SceneBlock scene{};
+        SceneBlock& scene = plain;
         memcpy(scene.clip, now.clip, 64);
         memcpy(scene.sun, now.light, 64);
         memcpy(scene.player, now.player, 16);
@@ -1091,7 +1434,17 @@ struct Battle::Impl {
         memcpy(scene.tide, now.tide, 16);
         memcpy(scene.bather, now.bather, 16);
         memcpy(scene.sea, now.sea, 16);
-        const SceneBlock wide = enlarged(scene, now.spread);
+        wide = enlarged(scene, now.spread);
+        const Focus f = focus(h);
+        // Where softness begins behind the further one, and how fast it grows.
+        for (int i = 0; i < 2; ++i) {
+            const float k = i ? now.spread : 1;   // the floor's own places are not enlarged yet
+            const float middle = kMiddle[0] * f.axis[0] + kMiddle[1] * f.axis[1];
+            blur[i][0] = f.axis[0] * k;
+            blur[i][1] = f.axis[1] * k;
+            blur[i][2] = f.from + 1.6f - middle * (1 - k);
+            blur[i][3] = 1 / (9 - 1.6f);
+        }
         const SceneBlock* both[2] = {&scene, &wide};
         for (int i = 0; i < 2; ++i) {
             glBindBuffer(GL_UNIFORM_BUFFER, sceneBuffer[i]);
@@ -1108,19 +1461,37 @@ struct Battle::Impl {
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         bind(Probes, probes, GL_TEXTURE_3D);
 
-        // Shadows
+        // Shadows. Those of the scenery hardly ever change, so they are kept.
         bind(Shadow, 0);
-        glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo);
+        bind(Spare, 0);
         glViewport(0, 0, kShadowSize, kShadowSize);
-        glClear(GL_DEPTH_BUFFER_BIT);
         glEnable(GL_POLYGON_OFFSET_FILL);
         glPolygonOffset(1.1f, 2.f);
-        drawFloor(true);
+        const float* sun = arena.empty() ? plain.sun : wide.sun;
+        const bool moving = arena == "turbine";
+        const std::string place = arena + (floorCasts() ? "" : "?");
+        if (!moving && (stillFor != place || memcmp(stillSun, sun, 64))) {
+            glBindFramebuffer(GL_FRAMEBUFFER, stillFbo);
+            glClear(GL_DEPTH_BUFFER_BIT);
+            drawFloor(true);
+            stillFor = place;
+            memcpy(stillSun, sun, 64);
+        }
+        if (!moving) {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, stillFbo);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, shadowFbo);
+            glBlitFramebuffer(0, 0, kShadowSize, kShadowSize, 0, 0, kShadowSize, kShadowSize, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+            glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo);
+        } else {
+            glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo);
+            glClear(GL_DEPTH_BUFFER_BIT);
+            drawFloor(true);
+        }
         drawActors(true);
         glDisable(GL_POLYGON_OFFSET_FILL);
 
         // The scene
-        glBindFramebuffer(GL_FRAMEBUFFER, msFbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, msFbo ? msFbo : outFbo);
         glViewport(0, 0, w, h);
         if (arena == "league") glClearColor(0.003f, 0.002f, 0.008f, 0);
         else glClearColor(0.52f, 0.78f, 1.f, 0);
@@ -1156,24 +1527,25 @@ struct Battle::Impl {
             glDepthMask(GL_TRUE);
         }
 
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, outFbo);
-        glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
-        const GLenum drop[] = {GL_COLOR_ATTACHMENT0, GL_DEPTH_ATTACHMENT};
-        glInvalidateFramebuffer(GL_READ_FRAMEBUFFER, 2, drop);
+        const GLenum drop[] = {GL_DEPTH_ATTACHMENT, GL_COLOR_ATTACHMENT0};
+        if (msFbo) {
+            glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, drop);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, outFbo);
+            glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            glInvalidateFramebuffer(GL_READ_FRAMEBUFFER, 2, drop);
+        } else {
+            glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, drop);
+        }
 
         // The lens
         glBindVertexArray(blank);
         glDisable(GL_DEPTH_TEST);
-        const Focus f = focus(h);
-        bind(Depth, depthTex);
         bind(Picture, outTex);
         glViewport(0, 0, (w + 1) / 2, (h + 1) / 2);
         glBindFramebuffer(GL_FRAMEBUFFER, halfFbo[0]);
         Program& half = program("half");
         glUseProgram(half.id);
-        setFocus(half, f);
         screen();
         glBindFramebuffer(GL_FRAMEBUFFER, halfFbo[1]);
         bind(Picture, halfTex[0]);
@@ -1188,7 +1560,6 @@ struct Battle::Impl {
         bind(Far, halfTex[1]);
         Program& lens = program("lens");
         glUseProgram(lens.id);
-        setFocus(lens, f);
         glUniform1f(lens.at("uSoft"), 1);
         bend(lens, static_cast<float>(w) / h);
         float tint[4] = {1, 1, 1, 0};
@@ -1213,30 +1584,46 @@ struct Battle::Impl {
             glUniform1f(over.at("uPart"), 0.5f);
             screen();
         }
+        if (timed) {
+            glEndQuery(GL_TIME_ELAPSED_EXT);
+            ++asked4;
+        }
         glActiveTexture(GL_TEXTURE0);
         glBindVertexArray(0);
         glBindBuffer(GL_ARRAY_BUFFER, 0);
         glViewport(0, 0, view.windowWidth, view.windowHeight);
     }
+    // Everything that throws the scenery's shadows can be drawn by now.
+    bool floorCasts() {
+        const auto it = models.find(arena.empty() ? "rescue" : arena + "Arena");
+        if (it == models.end() || !it->second->ready) return false;
+        for (const Chunk& c : it->second->chunks)
+            if (floorPart(c, true) && castsHere(c.material) && !have(key(true, c.material, 0))) return false;
+        return true;
+    }
 
-    // The game darkens or whitens its palette as battles begin and end.
+    // The game darkens or whitens all of its palettes as battles begin and end. Single ones also
+    // differ for other reasons, such as leftovers of the field or a flashing move.
     static void fades(const GbaMemory& m, float* tint) {
-        float full[3] = {0, 0, 0}, shown[3] = {0, 0, 0};
-        for (int i = 0; i < 256; ++i) {
-            const unsigned a = m.half(0x02037714 + 2 * i), b = m.half(0x02037b14 + 2 * i);
-            for (int c = 0; c < 3; ++c) {
-                full[c] += static_cast<float>((a >> (5 * c)) & 31);
-                shown[c] += static_cast<float>((b >> (5 * c)) & 31);
+        float light = 0, white = 1;
+        int seen = 0;
+        for (int p = 0; p < 32; ++p) {
+            int full = 0, shown = 0;
+            for (int i = 1; i < 16; ++i) {
+                const unsigned a = m.half(0x02037714 + 2 * (16 * p + i)), b = m.half(0x02037b14 + 2 * (16 * p + i));
+                for (int c = 0; c < 3; ++c) {
+                    full += (a >> (5 * c)) & 31;
+                    shown += (b >> (5 * c)) & 31;
+                }
             }
+            if (full < 250) continue;
+            ++seen;
+            light = std::max(light, static_cast<float>(shown) / static_cast<float>(full));
+            if (full < 1100) white = std::min(white, static_cast<float>(shown - full) / static_cast<float>(31 * 45 - full));
         }
-        const float all = full[0] + full[1] + full[2], lit = shown[0] + shown[1] + shown[2];
-        if (all < 200) return;
-        if (lit > all * 1.15f) {
-            tint[3] = std::min(1.f, (lit - all) / std::max(1.f, 31 * 768 - all));
-            return;
-        }
-        const float k = lit / all;
-        for (int c = 0; c < 3; ++c) tint[c] = k > 0.9f ? 1 : k / 0.9f;
+        if (!seen) return;
+        for (int c = 0; c < 3; ++c) tint[c] = light > 0.97f ? 1 : light;
+        tint[3] = white < 0.03f ? 0 : std::min(1.f, white);
     }
 
     void bend(Program& p, float metric) {
@@ -1284,14 +1671,20 @@ struct Battle::Impl {
             for (auto& m : models) forget(*m.second);
             for (auto& p : programs) if (p.second.id) glDeleteProgram(p.second.id);
             dropTarget();
-            for (GLuint* t : {&white, &probes, &maskTex, &shadowTex}) if (*t) glDeleteTextures(1, t);
+            if (timers) glDeleteQueries(4, queries);
+            for (GLuint* t : {&white, &probes, &maskTex, &shadowTex, &stillTex}) if (*t) glDeleteTextures(1, t);
             for (GLuint* b : {&sceneBuffer[0], &sceneBuffer[1], &boneBuffer, &inkBuffer}) if (*b) glDeleteBuffers(1, b);
             for (GLuint* v : {&vao, &blank}) if (*v) glDeleteVertexArrays(1, v);
             if (shadowFbo) glDeleteFramebuffers(1, &shadowFbo);
+            if (stillFbo) glDeleteFramebuffers(1, &stillFbo);
         }
         models.clear();
         programs.clear();
-        msFbo = outFbo = msColor = msDepth = outTex = depthTex = halfFbo[0] = halfFbo[1] = halfTex[0] = halfTex[1] = 0;
+        msFbo = outFbo = msColor = msDepth = outTex = halfFbo[0] = halfFbo[1] = halfTex[0] = halfTex[1] = 0;
+        stillTex = stillFbo = 0;
+        stillFor.clear();
+        shown = timers = false;
+        busy = 0;
         white = probes = maskTex = shadowTex = shadowFbo = vao = blank = boneBuffer = inkBuffer = sceneBuffer[0] = sceneBuffer[1] = 0;
         targetW = targetH = 0;
         glReady = false;
@@ -1321,12 +1714,15 @@ void Battle::warm() { if (!impl_->root.empty()) impl_->warm(); }
 void Battle::close() { impl_->stop(); impl_->root.clear(); }
 bool Battle::update(const SdBattle& b) { return !impl_->root.empty() && impl_->update(b); }
 void Battle::draw(const View& v, const GbaMemory* m, unsigned game, bool swap, float scale) { impl_->draw(v, m, game, swap, scale); }
+void Battle::late() { impl_->late(); }
+bool Battle::struggling() const { return impl_->struggling(); }
 void Battle::releaseGL(bool alive) { impl_->releaseGL(alive); }
 std::string Battle::status() const {
     size_t ready = 0;
     for (const auto& m : impl_->models) ready += m.second->ready;
     return (impl_->arena.empty() ? "meadow" : impl_->arena) + ", " + std::to_string(ready) + "/" + std::to_string(impl_->models.size()) +
-           " models, " + std::to_string(impl_->programs.size()) + " programs, " + std::to_string(impl_->ink.size() / 3) + " strokes";
+           " models, " + std::to_string(impl_->programs.size()) + " programs, " + std::to_string(impl_->ink.size() / 3) + " strokes, " + std::to_string(impl_->drawn / 1000) + "k faces, " +
+           std::to_string(impl_->targetW) + "x" + std::to_string(impl_->targetH) + ", " + std::to_string(impl_->busy).substr(0, 5) + " ms";
 }
 
 }  // namespace e3d

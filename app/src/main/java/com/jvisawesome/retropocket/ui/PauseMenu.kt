@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Save
@@ -73,6 +74,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.jvisawesome.retropocket.GraphicsPack
+import com.jvisawesome.retropocket.ModelImport
 import com.jvisawesome.retropocket.Settings
 import kotlinx.coroutines.delay
 import java.io.File
@@ -113,6 +115,8 @@ class OverlayActions(
     val onSettingsChanged: () -> Unit,
     val onEnhanced: () -> Unit,
     val onPackInstalled: () -> Unit,
+    val onImportModels: () -> Unit,
+    val onRemoveModels: () -> Unit,
 )
 
 @Composable
@@ -234,7 +238,10 @@ private fun MainPage(state: OverlayState, title: String, actions: OverlayActions
                     container = MaterialTheme.colorScheme.primary, content = Color.White, tall = true,
                     onClick = actions.onResume,
                 )
-                if (state.canEnhance) EnhancedTile(state.enhanced, actions.onEnhanced)
+                if (state.canEnhance) {
+                    EnhancedTile(state.enhanced, actions.onEnhanced)
+                    if (GraphicsPack.status == GraphicsPack.Status.Installed && GraphicsPack.hasBattles) ModelsTile(actions)
+                }
                 else if (state.enhanceProblem.isNotEmpty()) {
                     Text(
                         "3D world isn't available. ${state.enhanceProblem}",
@@ -330,6 +337,70 @@ private fun EnhancedTile(on: Boolean, onClick: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+}
+
+/** The player's own models for battles. */
+@Composable
+private fun ModelsTile(actions: OverlayActions) {
+    var open by remember { mutableStateOf(false) }
+    val status = ModelImport.status
+    val shape = RoundedCornerShape(24.dp)
+    val content = MaterialTheme.colorScheme.onSurface
+    val detail = when (status) {
+        is ModelImport.Status.Working -> if (status.total > 0) "Importing ${status.done + 1} of ${status.total}" else "Reading the files..."
+        else -> if (ModelImport.count > 0) "${ModelImport.count} of your own in use" else "Import your own .glb files or a .zip"
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .bouncyClick(shape, onClick = { open = true })
+            .background(MaterialTheme.colorScheme.surface, shape)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Pets, null, tint = content, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text("Pok\u00e9mon models", color = content, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, color = content.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    if (open) {
+        val busy = status is ModelImport.Status.Working
+        AlertDialog(
+            onDismissRequest = { open = false; ModelImport.dismiss() },
+            title = { Text(if (status is ModelImport.Status.Finished) status.title else "Pok\u00e9mon models") },
+            text = {
+                Column {
+                    when (status) {
+                        is ModelImport.Status.Working -> {
+                            Text(if (status.total > 0) "${status.name} (${status.done + 1} of ${status.total})" else "Reading the files...")
+                            Spacer(Modifier.height(12.dp))
+                            if (status.total > 0) LinearProgressIndicator(progress = { status.done.toFloat() / status.total }, modifier = Modifier.fillMaxWidth())
+                            else LinearProgressIndicator(Modifier.fillMaxWidth())
+                        }
+                        is ModelImport.Status.Finished -> Text(status.detail)
+                        ModelImport.Status.Idle -> Text(
+                            "Choose .glb files, or a .zip with many of them. Folders inside are fine.\n\n" +
+                                "Name each file after the Pok\u00e9mon or its Pok\u00e9dex number, such as Pikachu.glb or 25.glb. " +
+                                "Put shiny ones in a folder called \u201cshiny\u201d.\n\n" +
+                                "Use models you made or have permission to use. They stay on this phone.",
+                        )
+                    }
+                    if (!busy && ModelImport.count > 0) {
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(onClick = actions.onRemoveModels) { Text("Remove all ${ModelImport.count} imported") }
+                    }
+                }
+            },
+            confirmButton = {
+                if (busy) TextButton(onClick = { ModelImport.cancel() }) { Text("Stop") }
+                else TextButton(onClick = actions.onImportModels) { Text("Choose files") }
+            },
+            dismissButton = { TextButton(onClick = { open = false; ModelImport.dismiss() }) { Text("Close") } },
+            shape = RoundedCornerShape(28.dp),
+        )
     }
 }
 

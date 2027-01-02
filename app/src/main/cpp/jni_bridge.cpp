@@ -6,6 +6,9 @@
 #include <string>
 
 #include "emulator.h"
+#ifdef RP_BATTLES
+#include "enhanced/battle.h"
+#endif
 #include "enhanced/data.h"
 #include "log.h"
 
@@ -195,6 +198,48 @@ JNIEXPORT void JNICALL BRIDGE(nativeSetEnhancedViewport)(JNIEnv*, jclass, jint x
 
 JNIEXPORT jint JNICALL BRIDGE(nativeEnhancedState)(JNIEnv*, jclass) {
     return static_cast<jint>(Emulator::instance().renderer().enhancedState());
+}
+
+// The player's own Pokemon models. All four belong to one background thread.
+JNIEXPORT jboolean JNICALL BRIDGE(nativeModelsOpen)(JNIEnv* env, jclass, jstring root, jstring own) {
+#ifdef RP_BATTLES
+    const std::string pack = toString(env, root);
+    e3d::setPackFolder(pack);
+    const std::vector<uint8_t> rom = Emulator::instance().romCopy();   // it knows everybody's name
+    return sd_models_open((pack + "/").c_str(), toString(env, own).c_str(), rom.data(), static_cast<int32_t>(rom.size()), e3d::readPackFile) != 0;
+#else
+    return false;
+#endif
+}
+
+JNIEXPORT jstring JNICALL BRIDGE(nativeModelsMatch)(JNIEnv* env, jclass, jstring path) {
+    char keys[512] = "";
+#ifdef RP_BATTLES
+    sd_models_match(toString(env, path).c_str(), keys, sizeof keys);
+#endif
+    return env->NewStringUTF(keys);
+}
+
+// "1" or "2" as in superdream.h, or what went wrong.
+JNIEXPORT jstring JNICALL BRIDGE(nativeModelsConvert)(JNIEnv* env, jclass, jbyteArray data, jstring key) {
+    char why[512] = "This phone can't convert models.";
+#ifdef RP_BATTLES
+    std::vector<uint8_t> glb(static_cast<size_t>(env->GetArrayLength(data)));
+    env->GetByteArrayRegion(data, 0, static_cast<jsize>(glb.size()), reinterpret_cast<jbyte*>(glb.data()));
+    const int done = sd_models_convert(glb.data(), static_cast<int32_t>(glb.size()), toString(env, key).c_str(), why, sizeof why);
+    if (done) return env->NewStringUTF(done == 2 ? "2" : "1");
+#endif
+    return env->NewStringUTF(why);
+}
+
+JNIEXPORT jint JNICALL BRIDGE(nativeModelsClose)(JNIEnv* env, jclass, jstring own) {
+#ifdef RP_BATTLES
+    const int count = sd_models_close(toString(env, own).c_str());
+    Emulator::instance().renderer().reloadModels();
+    return count;
+#else
+    return 0;
+#endif
 }
 
 // Unpacking a graphics pack: begin, add every downloaded part in order, finish.

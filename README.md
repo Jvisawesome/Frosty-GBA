@@ -59,6 +59,10 @@ It downloads about 700 MB once, then shows the overworld and battles in 3D while
 - Single battles are in 3D, on phones. Double battles, the bag and other full-screen menus show the original picture.
   Text and HP boxes appear over the 3D view. Pokémon are the pack's own stand-in designs.
 - Installed it before battles were in 3D? The button then says **Add 3D battles** and downloads the pack again.
+- **Your own models:** pause menu, *Pokémon models*. Choose `.glb` files, or a `.zip` with many of them, named after the
+  Pokémon or its Pokédex number (`Pikachu.glb`, `25.glb`, shiny ones in a folder `shiny`). Those with a skeleton use it;
+  others sway and lean. Use models you made or have permission to use. None are included or downloaded.
+- Grass with wild Pokémon is teal, and ledges have a stone edge.
 - With the *Floating* skin the 3D view fills the whole screen. Other skins show it in their screen.
 - Installing needs about 1.6 GB free; 700 MB stay in use.
 - Based on [superdream](https://github.com/achimala/superdream). **Noncommercial use only**, see

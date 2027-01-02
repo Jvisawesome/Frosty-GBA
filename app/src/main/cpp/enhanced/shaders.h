@@ -167,7 +167,7 @@ uniform ivec4 uKind;
 uniform vec4 uPlace;   // town: x z of its first tile, 1, northern edge
 uniform int uLook;     // 1 a planted map, 2 leaves of the town, 3 its mossy rocks
 #define LOOK_GRASS vec3(0.0240,0.0880,0.0220),vec3(0.0580,0.1720,0.0280),vec3(0.1450,0.3050,0.0360),vec3(0.2900,0.4600,0.0480),vec3(0.4600,0.5950,0.0680),vec3(0.7000,0.7450,0.1400)
-#define LOOK_TALL vec3(0.0140,0.0700,0.0260),vec3(0.0380,0.1380,0.0320),vec3(0.0920,0.2450,0.0400),vec3(0.1900,0.3750,0.0500),vec3(0.3300,0.5100,0.0700),vec3(0.5300,0.6650,0.1300)
+#define LOOK_TALL vec3(0.0060,0.0520,0.0420),vec3(0.0110,0.1050,0.0700),vec3(0.0200,0.1950,0.1120),vec3(0.0420,0.3050,0.1550),vec3(0.1250,0.4500,0.2000),vec3(0.3700,0.6700,0.2400)
 #define LOOK_BARK vec3(0.0350,0.0240,0.0360),vec3(0.3600,0.2150,0.1300)
 #define LOOK_COOL vec3(0.9200,1.0000,1.0500)
 #define LOOK_WARM vec3(1.0500,1.0000,0.9000)
@@ -1385,7 +1385,7 @@ float value(vec2 p) {
 }
 const vec3 key = vec3(0.8300,0.5124,0.2203);
 #define LOOK_GRASS vec3(0.0240,0.0880,0.0220),vec3(0.0580,0.1720,0.0280),vec3(0.1450,0.3050,0.0360),vec3(0.2900,0.4600,0.0480),vec3(0.4600,0.5950,0.0680),vec3(0.7000,0.7450,0.1400)
-#define LOOK_TALL vec3(0.0140,0.0700,0.0260),vec3(0.0380,0.1380,0.0320),vec3(0.0920,0.2450,0.0400),vec3(0.1900,0.3750,0.0500),vec3(0.3300,0.5100,0.0700),vec3(0.5300,0.6650,0.1300)
+#define LOOK_TALL vec3(0.0060,0.0520,0.0420),vec3(0.0110,0.1050,0.0700),vec3(0.0200,0.1950,0.1120),vec3(0.0420,0.3050,0.1550),vec3(0.1250,0.4500,0.2000),vec3(0.3700,0.6700,0.2400)
 #define LOOK_BARK vec3(0.0350,0.0240,0.0360),vec3(0.3600,0.2150,0.1300)
 #define LOOK_COOL vec3(0.9200,1.0000,1.0500)
 #define LOOK_WARM vec3(1.0500,1.0000,0.9000)
@@ -1660,7 +1660,7 @@ float value(vec2 p) {
 }
 const vec3 key = vec3(0.8300,0.5124,0.2203);
 #define LOOK_GRASS vec3(0.0240,0.0880,0.0220),vec3(0.0580,0.1720,0.0280),vec3(0.1450,0.3050,0.0360),vec3(0.2900,0.4600,0.0480),vec3(0.4600,0.5950,0.0680),vec3(0.7000,0.7450,0.1400)
-#define LOOK_TALL vec3(0.0140,0.0700,0.0260),vec3(0.0380,0.1380,0.0320),vec3(0.0920,0.2450,0.0400),vec3(0.1900,0.3750,0.0500),vec3(0.3300,0.5100,0.0700),vec3(0.5300,0.6650,0.1300)
+#define LOOK_TALL vec3(0.0060,0.0520,0.0420),vec3(0.0110,0.1050,0.0700),vec3(0.0200,0.1950,0.1120),vec3(0.0420,0.3050,0.1550),vec3(0.1250,0.4500,0.2000),vec3(0.3700,0.6700,0.2400)
 #define LOOK_BARK vec3(0.0350,0.0240,0.0360),vec3(0.3600,0.2150,0.1300)
 #define LOOK_COOL vec3(0.9200,1.0000,1.0500)
 #define LOOK_WARM vec3(1.0500,1.0000,0.9000)
@@ -1906,7 +1906,7 @@ float value(vec2 p) {
 }
 const vec3 key = vec3(0.8300,0.5124,0.2203);
 #define LOOK_GRASS vec3(0.0240,0.0880,0.0220),vec3(0.0580,0.1720,0.0280),vec3(0.1450,0.3050,0.0360),vec3(0.2900,0.4600,0.0480),vec3(0.4600,0.5950,0.0680),vec3(0.7000,0.7450,0.1400)
-#define LOOK_TALL vec3(0.0140,0.0700,0.0260),vec3(0.0380,0.1380,0.0320),vec3(0.0920,0.2450,0.0400),vec3(0.1900,0.3750,0.0500),vec3(0.3300,0.5100,0.0700),vec3(0.5300,0.6650,0.1300)
+#define LOOK_TALL vec3(0.0060,0.0520,0.0420),vec3(0.0110,0.1050,0.0700),vec3(0.0200,0.1950,0.1120),vec3(0.0420,0.3050,0.1550),vec3(0.1250,0.4500,0.2000),vec3(0.3700,0.6700,0.2400)
 #define LOOK_BARK vec3(0.0350,0.0240,0.0360),vec3(0.3600,0.2150,0.1300)
 #define LOOK_COOL vec3(0.9200,1.0000,1.0500)
 #define LOOK_WARM vec3(1.0500,1.0000,0.9000)
@@ -2081,7 +2081,7 @@ float value(vec2 p) {
 }
 const vec3 key = vec3(0.8300,0.5124,0.2203);
 #define LOOK_GRASS vec3(0.0240,0.0880,0.0220),vec3(0.0580,0.1720,0.0280),vec3(0.1450,0.3050,0.0360),vec3(0.2900,0.4600,0.0480),vec3(0.4600,0.5950,0.0680),vec3(0.7000,0.7450,0.1400)
-#define LOOK_TALL vec3(0.0140,0.0700,0.0260),vec3(0.0380,0.1380,0.0320),vec3(0.0920,0.2450,0.0400),vec3(0.1900,0.3750,0.0500),vec3(0.3300,0.5100,0.0700),vec3(0.5300,0.6650,0.1300)
+#define LOOK_TALL vec3(0.0060,0.0520,0.0420),vec3(0.0110,0.1050,0.0700),vec3(0.0200,0.1950,0.1120),vec3(0.0420,0.3050,0.1550),vec3(0.1250,0.4500,0.2000),vec3(0.3700,0.6700,0.2400)
 #define LOOK_BARK vec3(0.0350,0.0240,0.0360),vec3(0.3600,0.2150,0.1300)
 #define LOOK_COOL vec3(0.9200,1.0000,1.0500)
 #define LOOK_WARM vec3(1.0500,1.0000,0.9000)
@@ -2236,6 +2236,84 @@ in highp vec2 vUv;
 uniform sampler2D uPaint;
 layout(location=0) out vec4 oColor;
 void main() { vec4 c = texture(uPaint, vUv); if (c.a < 0.5) discard; oColor = vec4(c.rgb,1.0); }
+)GLSL";
+
+// Encounter grass and ledges, drawn so that they stand out from the land.
+inline const char* kMarkVS = R"GLSL(#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+layout(std140) uniform Frame {
+    mat4 uClip, uSun;      // view, and the sun's view for shadows
+    vec4 uPlayer;          // x z, time, aspect
+    vec4 uEye;
+    vec4 uContacts[4];     // x z, 1/radius^2, strength. The last one is whoever the player talks to
+    vec4 uAir;             // where this map lies in the plane of the wind, time, clouds
+    vec4 uWindow;          // 1/size of the wind map
+    vec4 uTracks[8];       // grass that was walked through: x z, strength, radius
+};
+uniform sampler2D uWind;
+uniform vec2 uSeat;
+layout(location=0) in vec4 aA;   // position, and how far up a blade (0 for stone)
+layout(location=1) in vec4 aB;   // normal, height of its foot
+layout(location=2) in vec4 aC;   // colour, its root relative to the tile
+out vec3 vWorld;
+out vec3 vNormal;
+out vec3 vColor;
+out float vUp;
+void main() {
+    vec3 p = aA.xyz;
+    p.xz += uSeat;
+    if (aA.w > 0.0) {
+        float up = p.y-aB.w;
+        vec2 wind = textureLod(uWind, (p.xz+uAir.xy)*uWindow.x, 0.0).xy*uWindow.y;
+        p.xz += wind*aA.w*aA.w*0.55;
+        // It parts around the player and stays trodden for a while.
+        vec2 v = p.xz-uPlayer.xy; float r = length(v), near = 1.0-smoothstep(0.18, 0.66, r);
+        p.xz += v/max(r, 0.08)*near*min(0.34, up*0.9);
+        float down = 0.55*near;
+        for (int i = 0; i < 8; ++i) {
+            vec2 u = p.xz-uTracks[i].xy;
+            down = max(down, 0.42*uTracks[i].z*(1.0-smoothstep(0.1, max(0.11, uTracks[i].w), length(u))));
+        }
+        p.y = aB.w+up*(1.0-down);
+    }
+    vWorld = p; vNormal = aB.xyz; vColor = aC.rgb; vUp = aA.w;
+    gl_Position = uClip*vec4(p, 1.0);
+}
+)GLSL";
+
+inline const char* kMarkFS = R"GLSL(#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2DShadow;
+layout(std140) uniform Frame {
+    mat4 uClip, uSun;      // view, and the sun's view for shadows
+    vec4 uPlayer;          // x z, time, aspect
+    vec4 uEye;
+    vec4 uContacts[4];     // x z, 1/radius^2, strength. The last one is whoever the player talks to
+    vec4 uAir;             // where this map lies in the plane of the wind, time, clouds
+    vec4 uWindow;          // 1/size of the wind map
+    vec4 uTracks[8];       // grass that was walked through: x z, strength, radius
+};
+uniform sampler2DShadow uShadow;
+in vec3 vWorld;
+in vec3 vNormal;
+in vec3 vColor;
+in float vUp;
+layout(location=0) out vec4 oColor;
+void main() {
+    vec3 n = normalize(vNormal), sun = normalize(vec3(0.83, 0.512, 0.22));
+    vec3 q = (uSun*vec4(vWorld+sun*0.10, 1.0)).xyz*0.5+0.5;
+    vec2 e = vec2(0.0007, 0.0);
+    float lit = 0.25*(texture(uShadow, vec3(q.xy+e.xy, q.z-0.0008))+texture(uShadow, vec3(q.xy-e.xy, q.z-0.0008))
+                     +texture(uShadow, vec3(q.xy+e.yx, q.z-0.0008))+texture(uShadow, vec3(q.xy-e.yx, q.z-0.0008)));
+    float face = vUp > 0.0 ? 0.55+0.45*vUp : smoothstep(-0.15, 0.75, dot(n, sun));
+    lit *= face;
+    vec3 c = vColor*mix(vec3(0.46, 0.56, 0.72)*(0.75+0.25*n.y), vec3(1.22, 1.08, 0.84), lit);
+    c = min(c, 0.68)+0.32*(1.0-exp(-max(c-0.68, 0.0)/0.32));
+    oColor = vec4(c, 1.0);
+}
 )GLSL";
 
 inline const char* kPostVS = R"GLSL(#version 300 es

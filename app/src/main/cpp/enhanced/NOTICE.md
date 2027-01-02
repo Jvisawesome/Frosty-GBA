@@ -30,4 +30,5 @@ No game, and nothing taken from one, is included. You need your own cartridge du
 ## Battles
 `libsuperdream.so`, `battle_shaders.h`, `superdream.h` and `GameReader.h` come from superdream's battle code and shaders
 (PolyForm Noncommercial 1.0.0, parts MIT), compiled and converted for Android with the changes in `tools/superdream`.
+It also contains Draco (Apache 2.0, `licenses/Draco-Apache-2.0.txt`) and libwebp (BSD, `licenses/libwebp-BSD.txt`).
 The library contains the Swift runtime and Foundation (Apache 2.0 with Runtime Library Exception, `licenses/Swift-Apache-2.0.txt`).

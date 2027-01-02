@@ -47,10 +47,12 @@ public:
     // Enhanced mode: the overworld in 3D, from a graphics pack in `root` (empty = off).
     // Takes effect with the next frame. `memory` must stay valid until it is replaced.
     void setEnhanced(const std::string& root);
+    void reloadModels() { modelsChanged_ = true; }   // the player's own models are different now
     void setEnhancedMemory(const e3d::GbaMemory& memory);
     void setEnhancedViewport(const Rect& r);   // empty = the same area as the 2D picture
     void stepEnhanced();      // after every emulated frame, drawn or not: follows battles
     void releaseEnhanced();   // frees everything; no thread may be drawing
+    bool halfRate() const;    // every other picture, evenly, looks better than late ones now and then
     void noteLateFrame();     // lowers the 3D resolution when frames keep coming too late
     enum class Enhanced : int { Off = 0, Flat = 1, Loading = 2, Showing = 3 };
     Enhanced enhancedState() const { return static_cast<Enhanced>(enhancedState_.load()); }
@@ -66,6 +68,7 @@ private:
     Rect enhancedViewport_;
     e3d::GbaMemory memory_;
     std::atomic<int> enhancedState_{0};
+    std::atomic<bool> modelsChanged_{false};
 };
 
 }  // namespace rp

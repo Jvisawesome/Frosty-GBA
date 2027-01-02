@@ -57,6 +57,16 @@ FieldState readField(const GbaMemory& m);
 
 // Text boxes and menus over the field: 240x160 coverage of background 0 (or another `layer`).
 // Returns false when there are none.
+// What the rules of the game make of the ground: where wild Pokemon hide, and ledges to hop down.
+struct GroundMark {
+    enum Kind { Grass, LongGrass, Ledge } kind;
+    int x, z;
+    int dx, dz;   // the way down a ledge
+};
+// The marks of a map, by its number as in FieldState. `live` takes changes made while playing into
+// account and works for the current map only.
+bool readMarks(const GbaMemory& m, int map, bool live, std::vector<GroundMark>& out);
+
 bool readWindows(const GbaMemory& m, uint8_t* mask, int layer = 0);
 
 // The picture of a sprite, for objects without a 3D model.

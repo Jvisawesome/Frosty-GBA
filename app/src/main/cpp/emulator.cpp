@@ -179,6 +179,11 @@ bool Emulator::loadGame(const std::string& romPath) {
     return true;
 }
 
+std::vector<uint8_t> Emulator::romCopy() {
+    std::lock_guard<std::mutex> lock(coreMutex_);
+    return romData_;
+}
+
 void Emulator::unloadGame() {
     if (!loaded_) return;
     stop();
@@ -357,7 +362,9 @@ void Emulator::threadMain() {
             // The 3D view costs more than the 2D picture. If it can't keep up, drop a
             // picture now and then rather than slowing down the game and its sound.
             const bool scene = renderer_.enhancedState() == Renderer::Enhanced::Showing;
-            if (!ff && scene && now - next > std::chrono::milliseconds(20) && skipped < 2) {
+            if (!ff && scene && !skipped && renderer_.halfRate()) {
+                ++skipped;
+            } else if (!ff && scene && now - next > std::chrono::milliseconds(20) && skipped < 2) {
                 ++skipped;
                 renderer_.noteLateFrame();
             } else {

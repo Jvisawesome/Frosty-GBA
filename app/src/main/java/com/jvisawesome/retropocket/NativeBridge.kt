@@ -64,6 +64,15 @@ object NativeBridge {
     @JvmStatic external fun nativeSetEnhancedViewport(x: Int, y: Int, w: Int, h: Int)
     /** 0 off, 1 original picture (battle, menu), 2 loading, 3 showing 3D. */
     @JvmStatic external fun nativeEnhancedState(): Int
+    // The player's own models, all from one background thread: open, match and convert, close.
+    @JvmStatic external fun nativeModelsOpen(pack: String, own: String): Boolean
+    /** Who a file could be, by its name: keys separated by commas. */
+    @JvmStatic external fun nativeModelsMatch(path: String): String
+    /** "1" for a model without joints, "2" for one that moves, otherwise what went wrong. */
+    @JvmStatic external fun nativeModelsConvert(glb: ByteArray, key: String): String
+    /** Makes the battles use them. Returns how many there are. */
+    @JvmStatic external fun nativeModelsClose(own: String): Int
+
     @JvmStatic external fun nativePackBegin(root: String, generation: String): Long
     @JvmStatic external fun nativePackAdd(handle: Long, file: String, decodedBytes: Long): String?
     @JvmStatic external fun nativePackEnd(handle: Long, complete: Boolean): String?

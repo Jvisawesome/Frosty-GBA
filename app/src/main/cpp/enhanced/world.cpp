@@ -404,7 +404,7 @@ struct World::Impl {
             return places[name] = glGetUniformLocation(id, name);
         }
     };
-    Program field, cast, water, nature, soil, tuft, leaf, leafCast, sprite, post, window;
+    Program field, cast, water, nature, soil, tuft, leaf, leafCast, sprite, post, window, mark;
     GLuint vao = 0, quad = 0, frameBuffer = 0, listBuffer = 0;
     GLuint shadowTex = 0, shadowFbo = 0, windTex = 0, maskTex = 0, white = 0;
     GLuint msFbo = 0, msColor = 0, msDepth = 0, outFbo = 0, outTex = 0;
@@ -960,7 +960,8 @@ struct World::Impl {
             {&soil, kFieldVS, kSoilFS, "soil"}, {&tuft, kTuftVS, kFlatFS, "tuft"},
             {&leaf, kLeafVS, kLeafFS, "leaf"}, {&leafCast, kLeafVS, kDepthFS, "leaf shadow"},
             {&sprite, kSpriteVS, kSpriteFS, "sprite"}, {&post, kPostVS, kPostFS, "post"},
-            {&window, kPostVS, kWindowFS, "window"}};
+            {&window, kPostVS, kWindowFS, "window"},
+            {&mark, kMarkVS, kMarkFS, "mark"}};
         constexpr size_t programs = sizeof(sources) / sizeof(sources[0]);
         if (linked < programs) {
             const Source& from = sources[linked];
@@ -1238,6 +1239,7 @@ struct World::Impl {
             else { it->second.seen = false; ++it; }
         }
         readSprites(memory);
+        followMarks(memory);
         fresh = true;
 
         const AssetPtr here = have("r:" + fileOf(map));
@@ -1356,6 +1358,158 @@ struct World::Impl {
             glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, img.width, img.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, img.rgba.data());
             filter(GL_TEXTURE_2D, GL_NEAREST, GL_NEAREST, GL_CLAMP_TO_EDGE);
             flats.push_back({{a.x, a.z}, groundAt({a.x, a.z}), img.width, img.height, t});
+        }
+    }
+
+    // ------------------------------------------ encounter grass and ledges
+    struct Marks {
+        std::vector<GroundMark> tiles;
+        GLuint buffer = 0;
+        int count = 0;
+        bool known = false, built = false;
+        double looked = -10;
+    };
+    std::map<int, Marks> marks;
+
+    void followMarks(const GbaMemory& memory) {
+        for (auto it = marks.begin(); it != marks.end();) {
+            bool near = false;
+            for (const Place& p : plan.places) near = near || p.id == it->first;
+            if (near) { ++it; continue; }
+            if (it->second.buffer) glDeleteBuffers(1, &it->second.buffer);
+            it = marks.erase(it);
+        }
+        int built = 0;
+        for (const Place& p : plan.places) {
+            if (!p.near && p.id != map) continue;
+            const AssetPtr land = have("r:" + fileOf(p.id));
+            if (!land || land->indoor) continue;
+            Marks& k = marks[p.id];
+            const bool here = p.id == map;
+            // Grass can be cut, so look again now and then.
+            if (!k.known || (here && clockNow() - k.looked > 0.7)) {
+                std::vector<GroundMark> tiles;
+                k.looked = clockNow();
+                if (readMarks(memory, p.id, here, tiles) || !k.known) {
+                    const bool same = k.known && tiles.size() == k.tiles.size() &&
+                        std::equal(tiles.begin(), tiles.end(), k.tiles.begin(), [](const GroundMark& a, const GroundMark& b) {
+                            return a.kind == b.kind && a.x == b.x && a.z == b.z;
+                        });
+                    if (!same) {
+                        k.tiles.swap(tiles);
+                        k.built = false;
+                    }
+                }
+                k.known = true;
+            }
+            if (!k.built && built++ == 0) buildMarks(k, *land);
+        }
+    }
+    double clockNow() const { return now() - clock0; }
+
+    struct MarkPoint { float a[4], b[4], c[4]; };
+    static void buildMarks(Marks& k, const Asset& land) {
+        std::vector<MarkPoint> out;
+        auto tri = [&](const MarkPoint& a, const MarkPoint& b, const MarkPoint& c) {
+            out.push_back(a);
+            out.push_back(b);
+            out.push_back(c);
+        };
+        auto shade = [](V3 c, float f) { return c * f; };
+        for (const GroundMark& t : k.tiles) {
+            const int seed = t.x * 31 + t.z * 977;
+            if (t.kind != GroundMark::Ledge) {
+                const bool tall = t.kind == GroundMark::LongGrass;
+                // Two rows of fans, as in the tile of the original game.
+                for (int fan = 0; fan < 9; ++fan) {
+                    const float fx = t.x + (fan % 3 - 1) * 0.33f + 0.12f * (lattice(seed, fan, 1) - 0.5f) + (fan / 3 % 2 ? 0.07f : -0.07f);
+                    const float fz = t.z + (fan / 3 - 1) * 0.33f + 0.12f * (lattice(seed, fan, 2) - 0.5f);
+                    const float ground = land.ground({fx, fz}), turn = 6.2832f * lattice(seed, fan, 3);
+                    const float size = (tall ? 1.15f : 0.84f) * (0.86f + 0.28f * lattice(seed, fan, 4));
+                    for (int b = 0; b < 6; ++b) {
+                        const float way = turn + b * 1.0472f + 0.4f * lattice(seed + b, fan, 5), lean = b == 0 ? 0.03f : 0.17f + 0.13f * lattice(seed + b, fan, 6);
+                        const float high = size * (b == 0 ? 1.f : 0.72f + 0.25f * lattice(seed + b, fan, 7)), wide = 0.062f;
+                        const V2 go{std::cos(way), std::sin(way)};
+                        // Broad blades that face the camera, which always looks north.
+                        const V2 side{1, 0};
+                        const V3 foot{0.010f, 0.085f, 0.060f}, body{0.018f, 0.235f, 0.120f}, tip{0.330f, 0.640f, 0.190f};
+                        auto at = [&](float u, float s) {
+                            const float w = wide * (u < 0.5f ? 0.75f + 0.5f * u : 2.f * (1 - u)) * s;
+                            const float d = lean * u * u;
+                            const V3 c = u < 0.55f ? foot + (body + foot * -1.f) * (u / 0.55f) : body + (tip + body * -1.f) * ((u - 0.55f) / 0.45f);
+                            return MarkPoint{{fx + go.x * (0.05f + d) + side.x * w, ground + high * u, fz + go.y * (0.05f + d) + side.y * w, std::max(u, 0.001f)},
+                                             {go.x * 0.3f, 0.9f, go.y * 0.3f, ground}, {c.x, c.y, c.z, 0}};
+                        };
+                        const MarkPoint p[] = {at(0, -1), at(0, 1), at(0.5f, -1), at(0.5f, 1), at(1, 0)};
+                        tri(p[0], p[1], p[2]);
+                        tri(p[2], p[1], p[3]);
+                        tri(p[2], p[3], p[4]);
+                    }
+                }
+                continue;
+            }
+            // A kerb of pale stones on a face of bare earth, along the edge one hops down from.
+            V2 down{static_cast<float>(t.dx), static_cast<float>(t.dz)};
+            const float n = length(down);
+            down = down * (1 / n);
+            const V2 along{-down.y, down.x};
+            const V2 middle{static_cast<float>(t.x), static_cast<float>(t.z)};
+            const float reach = n > 1.1f ? 0.72f : 0.5f;
+            const float upper = land.ground(middle - down * 0.42f);
+            constexpr int kStones = 3;
+            for (int i = 0; i < kStones; ++i) {
+                const float l = lattice(seed, i, 11), from = -reach + 2 * reach * i / kStones + 0.012f, to = -reach + 2 * reach * (i + 1) / kStones - 0.012f;
+                const float rise = 0.38f + 0.06f * l, out1 = 0.03f * (lattice(seed, i, 12) - 0.5f);
+                // Cross-section, from the upper ground over the stone to the lower ground.
+                struct Rib { float d, y; V3 c; };
+                const V3 stone = shade({0.86f, 0.70f, 0.47f}, 0.9f + 0.2f * l), edge = shade(stone, 0.72f), earth{0.33f, 0.155f, 0.070f}, deep{0.145f, 0.062f, 0.040f};
+                const float low = land.ground(middle + down * 0.46f);
+                const float top = std::max(upper, low) + rise;
+                const Rib ribs[] = {{-0.16f, std::min(upper, low) - 0.05f, edge}, {-0.15f, top - 0.05f, stone}, {-0.09f, top, stone}, {0.06f + out1, top, stone},
+                                    {0.12f + out1, top - 0.05f, stone}, {0.13f + out1, top - 0.14f, edge}, {0.10f, top - 0.15f, deep}, {0.17f, low + 0.08f, earth}, {0.27f, low - 0.05f, deep}};
+                constexpr int kRibs = sizeof(ribs) / sizeof(*ribs);
+                auto put = [&](int rib, float s, V3 normal) {
+                    const float inset = rib >= 1 && rib <= 4 ? 0.012f : 0;
+                    const float a = s < 0 ? from + inset : to - inset;
+                    const V2 w = middle + along * a + down * ribs[rib].d;
+                    return MarkPoint{{w.x, ribs[rib].y, w.y, 0}, {normal.x, normal.y, normal.z, 0}, {ribs[rib].c.x, ribs[rib].c.y, ribs[rib].c.z, 0}};
+                };
+                for (int r = 0; r + 1 < kRibs; ++r) {
+                    const float dd = ribs[r + 1].d - ribs[r].d, dy = ribs[r + 1].y - ribs[r].y;
+                    V3 normal{-dy * down.x, dd, -dy * down.y};
+                    normal = normal * (1 / std::max(1e-4f, length(normal)));
+                    tri(put(r, -1, normal), put(r, 1, normal), put(r + 1, -1, normal));
+                    tri(put(r + 1, -1, normal), put(r, 1, normal), put(r + 1, 1, normal));
+                }
+                for (float s : {-1.f, 1.f}) {   // the ends of a stone
+                    const V3 normal{along.x * s, 0, along.y * s};
+                    for (int r = 1; r + 1 < kRibs; ++r) tri(put(0, s, normal), put(r, s, normal), put(r + 1, s, normal));
+                }
+            }
+        }
+        if (!k.buffer) glGenBuffers(1, &k.buffer);
+        glBindBuffer(GL_ARRAY_BUFFER, k.buffer);
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(out.size() * sizeof(MarkPoint)), out.data(), GL_STATIC_DRAW);
+        k.count = static_cast<int>(out.size());
+        k.built = true;
+    }
+
+    void drawMarks() {
+        if (!mark.id) return;
+        bool begun = false;
+        for (const Place& p : plan.places) {
+            const auto it = marks.find(p.id);
+            if (it == marks.end() || !it->second.built || !it->second.count) continue;
+            if (!begun) {
+                begun = true;
+                glUseProgram(mark.id);
+                attributes(3);
+            }
+            glBindBuffer(GL_ARRAY_BUFFER, it->second.buffer);
+            for (int i = 0; i < 3; ++i) glVertexAttribPointer(i, 4, GL_FLOAT, GL_FALSE, sizeof(MarkPoint), offset(16 * i));
+            glUniform2f(mark.at("uSeat"), p.at.x, p.at.y);
+            glDrawArrays(GL_TRIANGLES, 0, it->second.count);
+            ++draws;
         }
     }
 
@@ -1867,6 +2021,7 @@ struct World::Impl {
         drawPeople(sides, false);
         for (const Part& p : parts) drawChunks(p, sides, false);
         if (base) drawChunks({base, {0, 0}, false}, sides, false);
+        drawMarks();
         for (const Part& p : parts) drawPlants(p, sides, camera.eye, false);
         drawFlats();
         attributes(1);
@@ -1923,8 +2078,9 @@ struct World::Impl {
     void releaseGL(bool alive) {
         if (alive) {
             for (auto& a : assets) freeAsset(*a.second);
+            for (auto& m : marks) if (m.second.buffer) glDeleteBuffers(1, &m.second.buffer);
             dropTarget();
-            for (Program* p : {&field, &cast, &water, &nature, &soil, &tuft, &leaf, &leafCast, &sprite, &post, &window})
+            for (Program* p : {&field, &cast, &water, &nature, &soil, &tuft, &leaf, &leafCast, &sprite, &post, &window, &mark})
                 if (p->id) glDeleteProgram(p->id);
             for (GLuint t : townTex) if (t) glDeleteTextures(1, &t);
             for (auto& s : spriteTex) glDeleteTextures(1, &s.second);
@@ -1933,7 +2089,7 @@ struct World::Impl {
             if (shadowFbo) glDeleteFramebuffers(1, &shadowFbo);
             if (vao) glDeleteVertexArrays(1, &vao);
         }
-        for (Program* p : {&field, &cast, &water, &nature, &soil, &tuft, &leaf, &leafCast, &sprite, &post, &window}) *p = Program();
+        for (Program* p : {&field, &cast, &water, &nature, &soil, &tuft, &leaf, &leafCast, &sprite, &post, &window, &mark}) *p = Program();
         seaTex = bakeTex = shadowTex = windTex = maskTex = white = quad = frameBuffer = listBuffer = shadowFbo = vao = 0;
         msFbo = outFbo = msColor = msDepth = outTex = 0;
         targetW = targetH = 0;
@@ -1941,6 +2097,7 @@ struct World::Impl {
         townTex.clear();
         spriteTex.clear();
         flats.clear();
+        marks.clear();
         assets.clear();
         glReady = glFailed = texturesReady = showing = false;
         linked = 0;

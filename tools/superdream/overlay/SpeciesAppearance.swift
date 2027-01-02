@@ -21,6 +21,7 @@ struct SpeciesAppearance {
     let actor: UInt32
     let shiny: Bool
     let heightDm, joints: Int
+    var motion: String?  // of a model the player imported: "joints" or "species"
     let baseGeometry: String?  // mesh identity of the base for derived costumes
     fileprivate var bounds: [[Float]]?
 
@@ -78,8 +79,8 @@ struct SpeciesAppearance {
       let version: Int
       let nationalToInternal, internalToNational: [Int32?]
       let unownForms: String
-      let packs: [String: Pack]
-      let templates: [String: Pack]?
+      var packs: [String: Pack]
+      var templates: [String: Pack]?
 
       var valid: Bool {
         guard version == 1, unownForms == "abcdefghijklmnopqrstuvwxyz!?",
@@ -99,6 +100,11 @@ struct SpeciesAppearance {
     }
 
     private let directory: URL
+    // The player's own models live beside the pack, so that they outlast it.
+    private let home: URL
+    private var own = Set<String>()
+    private struct Imports: Decodable { let packs: [String: Pack] }
+    func owns(_ id: Int32) -> Bool { own.contains(String(id)) }
     private let index: Index
     private let letters: [String]
     // A missing file also stays unavailable for the lifetime of this bundle.
@@ -111,8 +117,19 @@ struct SpeciesAppearance {
     }
 
     init?(directory: URL, manifest: Data) {
-      guard let index = try? JSONDecoder().decode(Index.self, from: manifest), index.valid
+      guard var index = try? JSONDecoder().decode(Index.self, from: manifest), index.valid
       else { return nil }
+      home = directory.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("own")
+      if let list = portRead(home.appendingPathComponent("manifest.json")),
+        let imports = try? JSONDecoder().decode(Imports.self, from: list) {
+        for (key, pack) in imports.packs {
+          guard let original = index.packs[key], original.species == pack.species, original.form == pack.form,
+            original.shiny == pack.shiny, pack.motion != nil else { continue }
+          if original.usesPackRig { index.templates = (index.templates ?? [:]).merging([key: original]) { a, _ in a } }
+          index.packs[key] = pack
+          own.insert(key)
+        }
+      }
       self.directory = directory
       self.index = index
       letters = index.unownForms.map(String.init)
@@ -214,10 +231,13 @@ struct SpeciesAppearance {
       }
       // Keep the glyph in Pack.form. NativeArchive forbids ! and ? in paths.
       let tag = selected == "!" ? "exclamation" : selected == "?" ? "question" : selected
-      let key = String(species) + (selected == standard ? "" : "-" + tag) + (shiny ? "-shiny" : "")
+      let plain = String(species) + (selected == standard ? "" : "-" + tag)
+      // Without a shiny of their own, imported models keep their usual colours.
+      let borrowed = shiny && own.contains(plain) && !own.contains(plain + "-shiny")
+      let key = plain + (shiny && !borrowed ? "-shiny" : "")
       if let hit = loaded[key] { return hit }
       guard let pack = index.packs[key], pack.key == key, pack.species == species,
-        pack.national == n, pack.form == selected, pack.shiny == shiny, pack.matchesSource,
+        pack.national == n, pack.form == selected, pack.shiny == (shiny && !borrowed), pack.matchesSource,
         pack.actor == ((277..<400).contains(species) ? UInt32(species) : 256)
       else { return nil }
       // A derived v4 pack must belong to this exact installed base. Keep
@@ -231,7 +251,7 @@ struct SpeciesAppearance {
           base.joints == pack.joints, base.geometry == pack.baseGeometry,
           pack.geometry != base.geometry else { return nil }
       }
-      let hit = SpeciesAppearance(pack: pack, directory: directory.appendingPathComponent(key))
+      let hit = SpeciesAppearance(pack: pack, directory: (own.contains(key) ? home : directory).appendingPathComponent(key))
       loaded.updateValue(hit, forKey: key)
       return hit
     }
