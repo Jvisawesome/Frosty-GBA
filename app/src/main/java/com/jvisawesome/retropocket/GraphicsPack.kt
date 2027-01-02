@@ -37,6 +37,10 @@ object GraphicsPack {
     var status by mutableStateOf<Status>(Status.Missing)
         private set
 
+    /** False for a pack from before battles were in 3D. Downloading it again adds them. */
+    var hasBattles by mutableStateOf(true)
+        private set
+
     private val main = Handler(Looper.getMainLooper())
     private val running = AtomicBoolean(false)
     @Volatile private var cancelled = false
@@ -64,7 +68,9 @@ object GraphicsPack {
     fun refresh(context: Context) {
         load(context)
         if (running.get()) return
-        if (installedRoot(context) != null) status = Status.Installed
+        val installed = installedRoot(context)
+        hasBattles = installed == null || File(installed, "dex/manifest.json").exists()
+        if (installed != null) status = Status.Installed
         else if (status !is Status.Failed) status = Status.Missing
     }
 
@@ -103,6 +109,7 @@ object GraphicsPack {
             main.post {
                 running.set(false)
                 status = end
+                if (end !is Status.Failed) refresh(app)
             }
         }
     }
@@ -122,7 +129,7 @@ object GraphicsPack {
         val total = downloadSize
         // Parts that were finished earlier have their final name only after a check.
         val missing = parts.indices.filter { partFile(dir, it).length() != parts[it].bytes }
-        val need = missing.sumOf { parts[it].bytes } + 700L * 1024 * 1024
+        val need = missing.sumOf { parts[it].bytes } + 850L * 1024 * 1024
         if (dir.usableSpace < need) {
             throw IOException("Not enough storage: about ${need / 1_000_000_000 + 1} GB must be free while installing.")
         }

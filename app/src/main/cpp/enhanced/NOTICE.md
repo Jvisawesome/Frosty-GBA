@@ -26,3 +26,8 @@ menus or cutscenes. Shadows, wind, level of detail and streaming are simplified.
 - [stb_image](https://github.com/nothings/stb), MIT or public domain
 
 No game, and nothing taken from one, is included. You need your own cartridge dump.
+
+## Battles
+`libsuperdream.so`, `battle_shaders.h`, `superdream.h` and `GameReader.h` come from superdream's battle code and shaders
+(PolyForm Noncommercial 1.0.0, parts MIT), compiled and converted for Android with the changes in `tools/superdream`.
+The library contains the Swift runtime and Foundation (Apache 2.0 with Runtime Library Exception, `licenses/Swift-Apache-2.0.txt`).

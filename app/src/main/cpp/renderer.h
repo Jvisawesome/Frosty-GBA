@@ -49,6 +49,7 @@ public:
     void setEnhanced(const std::string& root);
     void setEnhancedMemory(const e3d::GbaMemory& memory);
     void setEnhancedViewport(const Rect& r);   // empty = the same area as the 2D picture
+    void stepEnhanced();      // after every emulated frame, drawn or not: follows battles
     void releaseEnhanced();   // frees everything; no thread may be drawing
     void noteLateFrame();     // lowers the 3D resolution when frames keep coming too late
     enum class Enhanced : int { Off = 0, Flat = 1, Loading = 2, Showing = 3 };

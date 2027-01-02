@@ -169,6 +169,8 @@ bool Emulator::loadGame(const std::string& romPath) {
     sramPath_ = saveDir_ + "/" + stripExtension(romPath) + ".srm";
     loadSram();
     updateAvInfo();
+    memory_.save = static_cast<const uint8_t*>(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM));
+    memory_.saveSize = static_cast<uint32_t>(retro_get_memory_size(RETRO_MEMORY_SAVE_RAM));
     renderer_.setEnhancedMemory(emerald_ ? memory_ : e3d::GbaMemory());
     if (emerald_ && !memory_.complete()) enhanceProblem_ = "The emulator core did not share the game's memory.";
     loaded_ = true;
@@ -345,6 +347,7 @@ void Emulator::threadMain() {
         const float speed = ffSpeed_.load();
 
         retro_run();
+        renderer_.stepEnhanced();
         ++fpsFrames;
 
         auto now = Clock::now();
@@ -494,13 +497,18 @@ bool Emulator::environment(unsigned cmd, void* data) {
                 if (m.start == 0x04000000 && m.len >= 0x400) memory_.io = p;
                 if (m.start == 0x05000000 && m.len >= 0x400) memory_.palette = p;
                 if (m.start == 0x06000000 && m.len >= 0x18000) memory_.vram = p;
+                if (m.start == 0x07000000 && m.len >= 0x400) memory_.oam = p;
                 if (m.start == 0x08000000) {
                     memory_.rom = p;
                     memory_.romSize = static_cast<uint32_t>(m.len);
                 }
             }
             // The core may announce this again once the game is running.
-            if (loaded_) renderer_.setEnhancedMemory(emerald_ ? memory_ : e3d::GbaMemory());
+            if (loaded_) {
+                memory_.save = static_cast<const uint8_t*>(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM));
+                memory_.saveSize = static_cast<uint32_t>(retro_get_memory_size(RETRO_MEMORY_SAVE_RAM));
+                renderer_.setEnhancedMemory(emerald_ ? memory_ : e3d::GbaMemory());
+            }
             return true;
         }
 

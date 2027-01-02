@@ -177,12 +177,12 @@ FieldState readField(const GbaMemory& m) {
     return s;
 }
 
-bool readWindows(const GbaMemory& m, uint8_t* mask) {
+bool readWindows(const GbaMemory& m, uint8_t* mask, int layer) {
     memset(mask, 0, 240 * 160);
-    const unsigned display = m.half(0x04000000), control = m.half(0x04000008);
-    if (!(display & 0x100) || (display & 7) > 1) return false;
+    const unsigned display = m.half(0x04000000), control = m.half(0x04000008 + 2 * layer);
+    if (!(display & (0x100 << layer)) || (display & 7) > 1) return false;
     const uint32_t screen = ((control >> 8) & 31) * 0x800, tiles = ((control >> 2) & 3) * 0x4000;
-    const int hofs = static_cast<int>(m.half(0x04000010) & 511), vofs = static_cast<int>(m.half(0x04000012) & 511);
+    const int hofs = static_cast<int>(m.half(0x04000010 + 4 * layer) & 511), vofs = static_cast<int>(m.half(0x04000012 + 4 * layer) & 511);
     const bool deep = control & 0x80;
     const uint8_t* vram = m.vram;
     bool any = false;

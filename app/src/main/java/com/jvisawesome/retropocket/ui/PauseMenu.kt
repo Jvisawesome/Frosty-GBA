@@ -299,7 +299,9 @@ private fun EnhancedTile(on: Boolean, onClick: () -> Unit) {
     val content = if (active) Palette.Ink else MaterialTheme.colorScheme.onSurface
     fun mb(bytes: Long) = (bytes / 1_000_000).toString()
     val (title, detail) = when (status) {
-        GraphicsPack.Status.Installed -> (if (on) "3D world ON" else "3D world OFF") to "Tap to switch"
+        GraphicsPack.Status.Installed -> if (on && !GraphicsPack.hasBattles)
+            "Add 3D battles" to "${mb(GraphicsPack.downloadSize)} MB download. Wi-Fi is best."
+        else (if (on) "3D world ON" else "3D world OFF") to "Tap to switch"
         GraphicsPack.Status.Missing -> "Get the 3D world" to "${mb(GraphicsPack.downloadSize)} MB download. Wi-Fi is best."
         is GraphicsPack.Status.Downloading ->
             "Downloading ${mb(status.done)} of ${mb(status.total)} MB" to "You can keep playing. Tap to pause."

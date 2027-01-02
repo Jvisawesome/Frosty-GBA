@@ -304,7 +304,11 @@ class EmulatorActivity : ComponentActivity(), SurfaceHolder.Callback {
     /** The one button for everything about the 3D world. */
     private fun enhancedPressed() {
         when (GraphicsPack.status) {
-            GraphicsPack.Status.Installed -> {
+            GraphicsPack.Status.Installed -> if (settings.enhanced && !GraphicsPack.hasBattles) {
+                // The old files are replaced, so the 3D world rests until the new ones are there.
+                NativeBridge.nativeSetEnhanced("")
+                GraphicsPack.install(this)
+            } else {
                 settings.enhanced = !settings.enhanced
                 ui.enhanced = settings.enhanced
                 applyEnhanced()

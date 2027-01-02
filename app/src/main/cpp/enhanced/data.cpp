@@ -316,10 +316,12 @@ bool Pack::image(const std::string& name, Image& out, int maxSide) const {
 // -------------------------------------------------------------- installer
 
 static bool wanted(const std::string& p) {
-    static const char* dirs[] = {"regions/", "humans/", "grove/", "far/", "props/"};
+    static const char* dirs[] = {"regions/", "humans/", "grove/", "far/", "props/", "dex/", "rescue/"};
     for (const char* d : dirs)
         if (p.compare(0, strlen(d), d) == 0) return true;
-    return p == "scene.json" || p == "scene.bin" || p == "sun.bin" || p == "strandArena/t1.png" ||
+    const size_t slash = p.find('/');
+    if (slash != std::string::npos && slash > 5 && p.compare(slash - 5, 6, "Arena/") == 0) return true;   // battles
+    return p == "scene.json" || p == "scene.bin" || p == "sun.bin" ||
            (p.find('/') == std::string::npos && p.size() > 5 && p[0] == 't' &&
             p.compare(p.size() - 4, 4, ".png") == 0);
 }

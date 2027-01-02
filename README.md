@@ -54,11 +54,13 @@ libmgba_libretro.so  ← official mGBA core, compiled unmodified from source
 
 ## 3D world (Pokémon Emerald)
 With the English *Pokémon Emerald* (16 MB, CRC32 `1F1C08FB`), the pause menu has a **Get the 3D world** button.
-It downloads about 700 MB once, then shows the overworld in 3D while the original game runs underneath.
+It downloads about 700 MB once, then shows the overworld and battles in 3D while the original game runs underneath.
 
-- Battles, the bag and other full-screen menus show the original picture. Text boxes appear over the 3D view.
+- Single battles are in 3D, on phones. Double battles, the bag and other full-screen menus show the original picture.
+  Text and HP boxes appear over the 3D view. Pokémon are the pack's own stand-in designs.
+- Installed it before battles were in 3D? The button then says **Add 3D battles** and downloads the pack again.
 - With the *Floating* skin the 3D view fills the whole screen. Other skins show it in their screen.
-- Installing needs about 1.4 GB free; 570 MB stay in use.
+- Installing needs about 1.6 GB free; 700 MB stay in use.
 - Based on [superdream](https://github.com/achimala/superdream). **Noncommercial use only**, see
   [credits and licences](app/src/main/cpp/enhanced/NOTICE.md).
 

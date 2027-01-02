@@ -15,6 +15,9 @@ struct GbaMemory {
     const uint8_t* vram = nullptr;    // 0x06000000, 96 KB
     const uint8_t* rom = nullptr;     // 0x08000000
     uint32_t romSize = 0;
+    const uint8_t* oam = nullptr;     // 0x07000000, 1 KB; only battles need it
+    const uint8_t* save = nullptr;    // the cartridge's save chip
+    uint32_t saveSize = 0;
 
     bool complete() const { return ewram && iwram && io && palette && vram && rom && romSize; }
     unsigned byte(uint32_t a) const;
@@ -52,9 +55,9 @@ bool supportsRom(const std::vector<uint8_t>& rom, uint32_t crc, std::string& rea
 
 FieldState readField(const GbaMemory& m);
 
-// Text boxes and menus over the field: 240x160 coverage of background 0.
+// Text boxes and menus over the field: 240x160 coverage of background 0 (or another `layer`).
 // Returns false when there are none.
-bool readWindows(const GbaMemory& m, uint8_t* mask);
+bool readWindows(const GbaMemory& m, uint8_t* mask, int layer = 0);
 
 // The picture of a sprite, for objects without a 3D model.
 struct SpriteImage {

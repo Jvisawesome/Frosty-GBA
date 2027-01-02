@@ -88,6 +88,17 @@ set_target_properties(retropocket PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIR
 target_include_directories(retropocket PRIVATE ${mgba_SOURCE_DIR}/src/platform/libretro)
 target_compile_options(retropocket PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
 
+# Battles in 3D: superdream's own Swift code, compiled for Android (see tools/superdream/README.md).
+# It is there for real phones only. Other builds leave battles in 2D.
+set(SUPERDREAM ${CMAKE_CURRENT_SOURCE_DIR}/../jniLibs/${ANDROID_ABI}/libsuperdream.so)
+if(EXISTS ${SUPERDREAM})
+    add_library(superdream SHARED IMPORTED)
+    set_target_properties(superdream PROPERTIES IMPORTED_LOCATION ${SUPERDREAM})
+    target_sources(retropocket PRIVATE enhanced/battle.cpp)
+    target_compile_definitions(retropocket PRIVATE RP_BATTLES)
+    target_link_libraries(retropocket superdream)
+endif()
+
 target_link_libraries(retropocket
     packcodecs
     mgba_libretro

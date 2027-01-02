@@ -6,6 +6,17 @@
 
 #include "enhanced/world.h"
 #include "log.h"
+#ifdef RP_BATTLES
+#include <sys/stat.h>
+
+#include <atomic>
+#include <cstdlib>
+#include <cstring>
+#include <thread>
+
+#include "enhanced/battle.h"
+#include "enhanced/data.h"
+#endif
 
 #ifdef __ANDROID__
 #include <EGL/egl.h>
@@ -125,6 +136,118 @@ GLuint compile(GLenum type, const char* src) {
 
 }  // namespace
 
+#ifdef RP_BATTLES
+// Runs superdream's own battle code beside the game (see enhanced/superdream.h) and keeps its renderer.
+// Without the battle files of the graphics pack it stays closed and battles look as they always did.
+class Battles {
+public:
+    ~Battles() { close(); }
+    void open(const std::string& root) {
+        close();
+        struct stat info;
+        if (root.empty() || stat((root + "/rescue/scene.json").c_str(), &info) || stat((root + "/dex/manifest.json").c_str(), &info)) return;
+        root_ = root;
+        // Should a battle ever take the whole app down, twice, this version leaves them in 2D.
+        if (crashes() >= 2) {
+            LOGW("Battles stay in 2D: they stopped the app before");
+            return;
+        }
+        open_ = true;
+        ready_ = false;
+        {
+            std::lock_guard<std::mutex> lock(packLock());
+            folder() = root;
+        }
+        battle.open(root);
+        // Reading the shared models takes a moment.
+        loader_ = std::thread([this] {
+            sd_open((root_ + "/").c_str(), read);
+            sd_warm();
+            ready_ = true;
+        });
+    }
+    void close() {
+        if (loader_.joinable()) loader_.join();
+        if (open_) sd_close();
+        if (marked_) mark(0);
+        battle.close();
+        open_ = live = false;
+    }
+    void step(const e3d::GbaMemory& m, float aspect) {
+        live = false;
+        if (!open_ || !ready_ || !m.complete()) return;
+        GameSource game{};
+        game.ewram = m.ewram;
+        game.iwram = m.iwram;
+        game.io = m.io;
+        game.palette = m.palette;
+        game.vram = m.vram;
+        game.oam = m.oam;
+        game.rom = m.rom;
+        game.save = m.save;
+        game.romSize = m.romSize;
+        game.saveSize = m.saveSize;
+        // Changed copies of the cartridge were checked when the game was opened (supportsRom).
+        game.crc32 = e3d::kEmeraldCrc;
+        game.frame = ++frame_;
+        if (!marked_ && m.word(0x030022c4) == 0x08038421) mark(crashes() + 1);
+        live = sd_step(&game, aspect) != 0;
+        if (marked_ && ((live && ++calm_ > 900) || m.word(0x030022c4) != 0x08038421)) mark(0);
+    }
+    bool isOpen() const { return open_; }
+    bool live = false;      // the game is in a battle that can be staged
+    e3d::Battle battle;
+
+private:
+    static std::mutex& packLock() { static std::mutex m; return m; }
+    static std::string& folder() { static std::string f; return f; }
+    static uint8_t* read(const char* path, size_t* size) {
+        std::string root;
+        {
+            std::lock_guard<std::mutex> lock(packLock());
+            root = folder() + "/";
+        }
+        std::string name = path;
+        if (name.compare(0, root.size(), root) == 0) name.erase(0, root.size());
+        e3d::Bytes bytes;
+        if (!e3d::Pack(folder()).read(name, bytes)) return nullptr;
+        auto* out = static_cast<uint8_t*>(malloc(bytes.size() + 1));
+        if (!out) return nullptr;
+        memcpy(out, bytes.data(), bytes.size());
+        *size = bytes.size();
+        return out;
+    }
+    // A note on disk that is there only while a battle is being tried.
+    std::string note() const { return root_ + ".battle"; }
+    int crashes() const {
+        e3d::Bytes b;
+        const std::string build = __DATE__ __TIME__;
+        if (!e3d::readFile(note(), b) || b.size() != build.size() + 1 || memcmp(b.data(), build.data(), build.size())) return 0;
+        return b.back() - '0';
+    }
+    void mark(int count) {
+        marked_ = count > 0;
+        calm_ = 0;
+        if (!count) {
+            remove(note().c_str());
+            return;
+        }
+        if (FILE* f = fopen(note().c_str(), "wb")) {
+            fputs(__DATE__ __TIME__, f);
+            fputc('0' + std::min(count, 9), f);
+            fclose(f);
+        }
+    }
+    bool marked_ = false;
+    int calm_ = 0;
+    std::string root_;
+    std::thread loader_;
+    std::atomic<bool> ready_{false};
+    bool open_ = false;
+    uint32_t frame_ = 0;
+};
+#endif
+
 struct Renderer::Impl {
     EGLDisplay display = EGL_NO_DISPLAY;
     EGLConfig config = nullptr;
@@ -142,6 +265,15 @@ struct Renderer::Impl {
 
     // Enhanced mode
     e3d::World world;
+#ifdef RP_BATTLES
+    Battles battles;
+#endif
+    void releaseWorlds(bool alive) {
+        world.releaseGL(alive);
+#ifdef RP_BATTLES
+        battles.battle.releaseGL(alive);
+#endif
+    }
     std::string worldRoot;
     float worldScale = 1.f;
     int worldPixels = 0;   // size of the area the scale was chosen for
@@ -281,7 +413,7 @@ Renderer::Renderer() : impl_(new Impl) {}
 Renderer::~Renderer() {
     detach();
     Impl& d = *impl_;
-    d.world.releaseGL(false);
+    d.releaseWorlds(false);
     if (d.display != EGL_NO_DISPLAY) {
         if (d.context != EGL_NO_CONTEXT) eglDestroyContext(d.display, d.context);
         eglTerminate(d.display);
@@ -332,16 +464,19 @@ void Renderer::releaseEnhanced() {
     enhancedState_ = 0;
     if (!d.world.isOpen() && d.worldRoot.empty()) return;
     d.worldRoot.clear();
+#ifdef RP_BATTLES
+    d.battles.close();   // its code reads the game's memory
+#endif
     // The window may be gone already. The context can still be used without one.
     const EGLSurface s = d.surface;
     if (d.context != EGL_NO_CONTEXT && eglMakeCurrent(d.display, s, s, d.context)) {
-        d.world.releaseGL(true);
+        d.releaseWorlds(true);
         glFlush();
         eglMakeCurrent(d.display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
         return;
     }
     // Otherwise let go of the whole context. The next window makes a new one.
-    d.world.releaseGL(false);
+    d.releaseWorlds(false);
     if (d.context != EGL_NO_CONTEXT && s == EGL_NO_SURFACE) {
         eglDestroyContext(d.display, d.context);
         d.context = EGL_NO_CONTEXT;
@@ -367,6 +502,42 @@ void Renderer::noteLateFrame() {
     d.lateSince = t;
     d.lateFrames = 0;
     LOGI("Enhanced: resolution scale %.2f", d.worldScale);
+}
+
+// Where the scene goes, and in it the ordinary picture for text boxes.
+static e3d::View viewOf(const Rect& scene, const Rect& area, int winW, int winH) {
+    e3d::View v;
+    v.x = scene.x;
+    v.y = winH - (scene.y + scene.h);
+    v.width = scene.w;
+    v.height = scene.h;
+    v.windowWidth = winW;
+    v.windowHeight = winH;
+    v.textWidth = std::min(area.w, area.h * 3 / 2);
+    v.textHeight = v.textWidth * 2 / 3;
+    v.textX = area.x + (area.w - v.textWidth) / 2;
+    v.textY = winH - (area.y + (area.h + v.textHeight) / 2);
+    return v;
+}
+
+void Renderer::stepEnhanced() {
+#ifdef RP_BATTLES
+    Impl& d = *impl_;
+    if (!d.battles.isOpen()) return;
+    e3d::GbaMemory memory;
+    Rect area, game;
+    {
+        std::lock_guard<std::mutex> lock(settingsMutex_);
+        if (enhancedRoot_ != d.worldRoot) return;   // about to change with the next picture
+        memory = memory_;
+        area = enhancedViewport_;
+        game = viewport_;
+    }
+    if (game.w <= 0 || game.h <= 0) game = {0, 0, 1500, 1000};
+    if (area.w <= 0 || area.h <= 0) area = game;
+    const float room = e3d::battleRoom(viewOf(area, game, area.w, area.y + area.h));
+    d.battles.step(memory, static_cast<float>(area.w) / (static_cast<float>(area.h) * room));
+#endif
 }
 
 static void makeCurrent(EGLDisplay dpy, EGLSurface surf, EGLContext ctx) {
@@ -430,12 +601,27 @@ void Renderer::draw() {
     }
 
     if (root != d.worldRoot) {
-        d.world.releaseGL(true);
+        d.releaseWorlds(true);
         d.worldRoot = root;
         if (!root.empty()) d.world.open(root);
+#ifdef RP_BATTLES
+        d.battles.open(root);
+#endif
     }
-    bool scene = false;
-    if (!root.empty() && memory.complete()) {
+    bool scene = false, duel = false;
+#ifdef RP_BATTLES
+    if (d.battles.isOpen() && memory.complete()) {
+        if (d.battles.live) duel = d.battles.battle.update(*sd_battle());
+        else d.battles.battle.warm();
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindVertexArray(0);
+        glActiveTexture(GL_TEXTURE0);
+    }
+#endif
+    if (duel) {
+        scene = true;
+        enhancedState_ = static_cast<int>(Enhanced::Showing);
+    } else if (!root.empty() && memory.complete()) {
         scene = d.world.update(memory);
         enhancedState_ = static_cast<int>(scene ? Enhanced::Showing : d.world.loading() ? Enhanced::Loading : Enhanced::Flat);
         // Leave things as the 2D renderer expects them.
@@ -464,20 +650,13 @@ void Renderer::draw() {
             d.worldScale = std::min(1.f, std::sqrt(2.4e6f / std::max(1, pixels)));
             d.lateFrames = 0;
         }
-        e3d::View v;
-        v.x = sceneArea.x;
-        v.y = winH - (sceneArea.y + sceneArea.h);
-        v.width = sceneArea.w;
-        v.height = sceneArea.h;
-        v.windowWidth = winW;
-        v.windowHeight = winH;
-        v.textWidth = std::min(area.w, area.h * 3 / 2);
-        v.textHeight = v.textWidth * 2 / 3;
-        v.textX = area.x + (area.w - v.textWidth) / 2;
-        v.textY = winH - (area.y + (area.h + v.textHeight) / 2);
+        const e3d::View v = viewOf(sceneArea, area, winW, winH);
         const bool ready = d.hasFrame && d.texW == 240 && d.texH == 160;
         d.applyFilterTo(d.tex[d.cur], GL_LINEAR);
-        d.world.draw(v, ready ? d.tex[d.cur] : 0, d.texIs8888, d.worldScale);
+#ifdef RP_BATTLES
+        if (duel) d.battles.battle.draw(v, &memory, ready ? d.tex[d.cur] : 0, d.texIs8888, d.worldScale);
+#endif
+        if (!duel) d.world.draw(v, ready ? d.tex[d.cur] : 0, d.texIs8888, d.worldScale);
         d.filterApplied = false;
     } else if (d.hasFrame && d.texW && d.texH) {
         // Fit the image inside the area, keeping its aspect ratio.
@@ -542,6 +721,7 @@ void Renderer::releaseCurrent() {}
 void Renderer::upload(const void*, unsigned, unsigned, size_t, bool) {}
 void Renderer::draw() {}
 void Renderer::releaseEnhanced() {}
+void Renderer::stepEnhanced() {}
 void Renderer::noteLateFrame() {}
 
 #endif
