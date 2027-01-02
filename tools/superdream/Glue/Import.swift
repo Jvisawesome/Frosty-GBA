@@ -76,7 +76,17 @@ private final class Importer {
     if try PersonalGLBRetarget.prepare(&model, entry: row) {
       row["motion"] = "species"
     } else {
-      if !Skeleton.adopt(&model.mesh) {
+      // A model that brings its own animations keeps the bones they move.
+      let own = input.doc.animations?.isEmpty == false && !Clips.choose(input.doc.animations!.map { $0.name ?? "" }).isEmpty
+      if own, Skeleton.adopt(&model.mesh, all: true) {
+        let mesh = model.mesh, size = mesh.high - mesh.low
+        let tall = min(2.65, 1.12 * pow(Float(entry.heightDm) / 4, 0.43))   // as in PersonalGLB.Model.write
+        let scale = min(tall / size.y, max(2.55, tall * 1.85) / max(size.x, size.z))
+        let center = SIMD3((mesh.low.x + mesh.high.x) / 2, mesh.low.y, (mesh.low.z + mesh.high.z) / 2)
+        if let clips = try? Clips.sample(input, mesh.joints, center: center, scale: scale), clips.count < 24 << 20 {
+          try clips.write(to: staging.appendingPathComponent(Clips.file))
+        }
+      } else if !Skeleton.adopt(&model.mesh) {
         Skeleton.invent(&model.mesh)
         moving = 1
       }
@@ -109,13 +119,29 @@ private enum Skeleton {
   typealias V = SIMD3<Float>
 
   /// Renames the joints an exporter wrote and lets go of those nothing moves. False if too little is left.
-  static func adopt(_ mesh: inout GLB.Mesh) -> Bool {
+  static func adopt(_ mesh: inout GLB.Mesh, all: Bool = false) -> Bool {
     let old = mesh.joints
     guard old.count > 2, mesh.parts.contains(where: \.skinned) else { return false }
     var kept = [GLB.Joint](), place = [Int](repeating: 0, count: old.count), roles = [String](), used = Set<String>()
     let high = mesh.high, low = mesh.low, middle = (high + low) / 2
     kept.append(GLB.Joint(name: "Root", parent: -1, point: V(middle.x, low.y + 0.35 * (high.y - low.y), middle.z)))
     roles.append("Root")
+    // With more bones than a battle can move, the least important ones at the ends go first: fingers, hair.
+    var spare = Set<Int>()
+    if all, old.count > 63 {
+      var load = [Float](repeating: 0, count: old.count)
+      for part in mesh.parts where part.skinned {
+        for v in part.vertices { for k in 0..<4 where Int(v.skin[k]) < old.count { load[Int(v.skin[k])] += Float(v.skin[k + 4]) } }
+      }
+      for (i, j) in old.enumerated() where role(j.name) != nil { load[i] = load[i] * 4 + 1000 }
+      while old.count - spare.count > 63 {
+        var busy = Set<Int>()
+        for (i, j) in old.enumerated() where !spare.contains(i) { busy.insert(j.parent) }
+        guard let least = old.indices.filter({ !spare.contains($0) && !busy.contains($0) }).min(by: { load[$0] < load[$1] }) else { break }
+        spare.insert(least)
+        if old[least].parent >= 0 { load[old[least].parent] += load[least] }
+      }
+    }
     func above(_ i: Int, _ role: String) -> Int {   // how many of a kind lead to this one
       var n = 0, at = i
       while at > 0 {
@@ -127,11 +153,15 @@ private enum Skeleton {
     for (i, joint) in old.enumerated() {
       let parent = joint.parent < 0 ? 0 : place[joint.parent]
       place[i] = parent
-      guard var (role, side) = role(joint.name) else { continue }
+      guard var (role, side) = role(joint.name) ?? (all ? ("Joint", "-") : nil), !spare.contains(i) else { continue }
       if role == "Leg" { role = above(parent, "Thigh") > 0 ? "Knee" : "Thigh" }
-      let most = ["Tail": 6, "Ear": 2][role] ?? 1
-      guard above(parent, role) < most, kept.count < 60 else { continue }
-      let sided = !["Head", "Neck", "Spine", "Jaw", "Tail"].contains(role)
+      let most = ["Tail": 9, "Ear": 3, "Wing": 3, "Spine": 4, "Neck": 5][role] ?? 1
+      if above(parent, role) >= most {
+        guard all else { continue }
+        (role, side) = ("Joint", "-")
+      }
+      guard kept.count < 64 else { continue }
+      let sided = !["Head", "Neck", "Spine", "Jaw", "Tail", "Joint"].contains(role)
       if sided, side.isEmpty { side = joint.point.x < middle.x ? "R" : "L" }
       var name = (sided ? side : "") + role
       if role == "Tail" { name += String(above(parent, role)) }
@@ -144,11 +174,11 @@ private enum Skeleton {
       // Ears, mouths and the like keep working behind such a suffix only as a prefix.
       if copy > 1 { name = String(repeating: "I", count: copy) + base; guard used.insert(name).inserted else { continue } }
       place[i] = kept.count
-      kept.append(GLB.Joint(name: name, parent: parent, point: joint.point))
+      kept.append(GLB.Joint(name: name, parent: parent, point: joint.point, node: joint.node))
       roles.append(role)
     }
     let kinds = Set(roles.dropFirst())
-    guard kinds.contains("Head") || kinds.contains("Spine") || kinds.contains("Neck"), kinds.count >= 2 else { return false }
+    guard kinds.contains("Head") || kinds.contains("Spine") || kinds.contains("Neck"), kinds.count >= 2 || all else { return false }
     for p in mesh.parts.indices {
       let part = mesh.parts[p]
       guard part.skinned else {   // rigid pieces follow the head or the trunk, whichever is nearer

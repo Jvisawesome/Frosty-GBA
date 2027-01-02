@@ -64,7 +64,7 @@ struct Capture {
   #else
   private static let heights = loadHeights(Duel.directory)
   #endif
-  static func height(_ species: Int32) -> Float { heights[species] ?? 1.12 }
+  static func height(_ species: Int32) -> Float { (heights[species] ?? 1.12) * Stature.of(species) }
   private static func loadHeights(_ directory: URL) -> [Int32: Float] {
     struct Pack: Decodable { let bounds: [[Float]] }
     struct Index: Decodable { let packs: [String: Pack] }

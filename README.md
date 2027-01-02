@@ -5,6 +5,16 @@ A standalone Android app built around the **official mGBA libretro core** (the s
 `mgba_libretro` core RetroArch uses), with its own lightweight frontend tuned for phones.
 Plays GBA, GB and GBC games.
 
+## Two apps
+
+- **Frosty Emerald** (`emerald` variant, the default): one game and no library. It is always in 3D and opens straight into the game.
+  The first start asks for your own English Emerald and downloads the 3D graphics. If this version of Frosty GBA is installed too,
+  **Copy everything** brings over the game, saves, save states, graphics and your own models. *Game files* in the menu
+  imports and exports the save.
+- **Frosty GBA** (`library` variant): the emulator with its library.
+
+They install side by side. Choose in Android Studio under *Build > Select Build Variant*. The game still runs on mGBA inside both.
+
 ## Build
 
 1. Open this folder in Android Studio (File → Open).
@@ -61,7 +71,11 @@ It downloads about 700 MB once, then shows the overworld and battles in 3D while
 - Installed it before battles were in 3D? The button then says **Add 3D battles** and downloads the pack again.
 - **Your own models:** pause menu, *Pokémon models*. Choose `.glb` files, or a `.zip` with many of them, named after the
   Pokémon or its Pokédex number (`Pikachu.glb`, `25.glb`, shiny ones in a folder `shiny`). Those with a skeleton use it;
-  others sway and lean. Use models you made or have permission to use. None are included or downloaded.
+  others sway and lean. Animations inside a file are used when their names say what they are (idle/wait, attack,
+  range/special, damage/hit, down/faint, run/walk). Use models you made or have permission to use. None are included or downloaded.
+- Pokémon are as large as their Pokédex height says. Only the very small and the very large are drawn in a little, and for
+  long ones such as Onix the coiled body counts, not the length.
+- Every kind of move has its own motion: punches, kicks, bites, tail and wing blows, spins, breath, casting, cries.
 - Grass with wild Pokémon is teal, and ledges have a stone edge.
 - With the *Floating* skin the 3D view fills the whole screen. Other skins show it in their screen.
 - Installing needs about 1.6 GB free; 700 MB stay in use.

@@ -1,3 +1,6 @@
+/home/claude/swift/port/Glue/Clips.swift
+/home/claude/swift/port/Glue/Stature.swift
+/home/claude/swift/port/Glue/BodyMotion.swift
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/AbraRig.swift
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/AbsolRig.swift
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/AggronRig.swift
@@ -17,7 +20,7 @@
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/BattleBeat.swift
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/BattleInk.swift
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/BattlePike.swift
-/home/claude/achimala/superdream/ios/Packages/Emerald/Sources/BattleStage.swift
+/home/claude/swift/port/overlay/BattleStage.swift
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/BeautiflyRig.swift
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/Berry.swift
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/BerryBlender.swift
@@ -316,7 +319,7 @@
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/RegiceRig.swift
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/RegirockRig.swift
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/RegisteelRig.swift
-/home/claude/achimala/superdream/ios/Packages/Emerald/Sources/RescueRig.swift
+/home/claude/swift/port/overlay/RescueRig.swift
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/RhyhornRig.swift
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/RideSkeleton.swift
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/RoadDeck.swift
@@ -412,7 +415,7 @@
 /home/claude/swift/port/Glue/Layout.swift
 /home/claude/achimala/superdream/ios/Packages/Emerald/Sources/TrainerHillFloor.swift
 /home/claude/swift/port/Glue/Legend.swift
-/home/claude/achimala/superdream/ios/Import/GLB/GLB.swift
+/home/claude/swift/port/overlay/GLB.swift
 /home/claude/swift/port/overlay/Images.swift
 /home/claude/swift/port/overlay/Mesh.swift
 /home/claude/achimala/superdream/ios/Import/GLB/SkinLayout.swift

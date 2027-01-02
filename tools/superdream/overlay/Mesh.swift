@@ -121,7 +121,7 @@ extension GLB {
         guard let current = world[i] else { throw Failure("Missing joint matrix.") }
         joints[i] = result.joints.count
         result.joints.append(
-          Joint(name: name, parent: joints[parents[i] ?? -1] ?? -1, point: current[3].xyz))
+          Joint(name: name, parent: joints[parents[i] ?? -1] ?? -1, point: current[3].xyz, node: i))
       }
     }
 
@@ -139,7 +139,7 @@ extension GLB {
         map[i] = rig.count
         rig.append(
           Joint(
-            name: joint.name, parent: joint.parent < 0 ? -1 : map[joint.parent], point: joint.point)
+            name: joint.name, parent: joint.parent < 0 ? -1 : map[joint.parent], point: joint.point, node: joint.node)
         )
       }
       result.joints = rig

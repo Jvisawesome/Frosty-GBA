@@ -27,7 +27,8 @@ private struct PortScene: Decodable {
 private final class PortModel {
   let scene: PortScene
   let serial: Int
-  private var motion: AppearanceMotion?
+  private var motion: BodyMotion?
+  private var clips: ClipMotion?, clipData: Data?
   nonisolated(unsafe) private static var serials = 0
   private static let lock = NSLock()
   init?(_ root: URL) {
@@ -43,14 +44,19 @@ private final class PortModel {
       }
     }
     self.scene = scene
+    clipData = try? Data(contentsOf: root.appendingPathComponent(Clips.file))
     serial = Self.lock.withLock {
       Self.serials += 1
       return Self.serials
     }
   }
-  func motion(_ joints: [RescueJoint]) -> AppearanceMotion {
-    if motion == nil { motion = AppearanceMotion(joints) }
-    return motion!
+  func palette(_ joints: [RescueJoint], _ event: Encounter, side: Float) -> [Mat] {
+    if motion == nil { motion = BodyMotion(joints) }
+    if let data = clipData {
+      clipData = nil
+      clips = ClipMotion(data, joints, motion!)
+    }
+    return clips?.palette(event, side: side) ?? motion!.palette(event, side: side)
   }
 }
 
@@ -199,7 +205,9 @@ private final class Stagehand {
       guard poses[slot] != nil, let joints = pack.scene.rigs?[String(actor)], !joints.isEmpty, joints.count <= 64
       else { continue }
       let performer = event.performer(slot)
+      let grown = BattleStage.body(id, costume).grown
       if built {
+        defer { palettes[slot] = palettes[slot].map { Stature.grow($0, grown) } }
         switch id {
         case 283: palettes[slot] = MudkipRig.palette(joints, id, performer)
         case 280: palettes[slot] = TorchicRig.palette(joints, id, performer)
@@ -208,16 +216,15 @@ private final class Stagehand {
         continue
       }
       if costume?.pack.usesPackRig == true || costume?.pack.motion == "joints" {
-        let motion = pack.motion(joints)
-        rigs[slot] = { motion.palette($0, side: $0.ally.species == id ? 1 : -1) }
+        rigs[slot] = { Stature.grow(pack.palette(joints, $0, side: $0.ally.species == id ? 1 : -1), grown) }
       } else if let rig = FighterRigs.bySpecies[id] {
-        rigs[slot] = { rig(joints, id, $0) }
+        rigs[slot] = { Stature.grow(rig(joints, id, $0), grown) }
       }
       palettes[slot] = rigs[slot]?(performer)
       if let palette = palettes[slot] {
         let entering = id == 130 && slot == performer.foeSlot && performer.duel.breach.clock != nil
         BattleStage.observe(slot, id, costume,
-          entering ? GyaradosRig.palette(joints, id, performer, still: true) : palette,
+          entering ? Stature.grow(GyaradosRig.palette(joints, id, performer, still: true), grown) : palette,
           size: 1, hold: event.shot != nil)
       }
     }
@@ -234,6 +241,7 @@ private final class Stagehand {
     ink.update(event, authored, palettes, floor?.eye(eye) ?? eye)
     frame.turf = floor?.place(ink.turf) ?? ink.turf
     floor?.place(&ink.vertices)
+    if floor != nil { fitStrokes(poses) }
     if let foe = poses[event.foeSlot] {
       event.duel.breach.paint(&ink, event, foe, eye, in: environment)
       if let since = event.duel.rare.1.since {
@@ -243,7 +251,7 @@ private final class Stagehand {
     }
     frame.impact = floor?.place(ink.impact) ?? ink.impact
     event.stage.frame(frame.clip)
-    contacts(&frame, poses)
+    contacts(&frame, poses, species)
 
     // Out it goes.
     let b = out
@@ -309,6 +317,29 @@ private final class Stagehand {
     return true
   }
 
+  // The strokes of a move are drawn for bodies about 1.25 high. Raise or lower them to the bodies they
+  // start from and land on, gliding from one to the other in between.
+  private func fitStrokes(_ poses: [Int32: Pose]) {
+    guard let beat = event.shot, let ally = poses[event.allySlot], let foe = poses[event.foeSlot] else { return }
+    switch beat.move {
+    case .howl, .lick, .odorSleuth, .lusterPurge, .mistBall, .safeguard, .magicCoat, .barrier, .harden, .lockOn, .foresight: return
+    default: break   // the ones above measure the body themselves
+    }
+    func rate(_ id: Int32, _ slot: Int32) -> Float {
+      min(2.1, max(0.5, BattleStage.resting(slot, id, event.duel.costumes[slot]).top.y / 1.25))
+    }
+    let near = rate(event.ally.species, event.allySlot), far = rate(event.foe.species, event.foeSlot)
+    if abs(near - 1) < 0.05, abs(far - 1) < 0.05 { return }
+    let a = BattleStage.lane(ally.position), b = BattleStage.lane(foe.position), span = max(0.4, b - a)
+    for i in ink.vertices.indices {
+      let p = ink.vertices[i].position
+      let u = min(1, max(0, (BattleStage.lane(V2(p.x, p.z)) - a) / span))
+      let k = near + (far - near) * u * u * (3 - 2 * u)
+      // What falls from far above still starts there.
+      ink.vertices[i].position.y = p.y < 1.6 ? max(0, p.y) * k + min(0, p.y) : 1.6 * k + (p.y - 1.6)
+    }
+  }
+
   private func loadStrand() {
     strandTried = true
     let folder = root.appendingPathComponent("strandArena")
@@ -326,12 +357,16 @@ private final class Stagehand {
   }
   private func store<T>(_ m: Mat, _ place: inout T) { let c = m.columns; store([c.0, c.1, c.2, c.3], &place) }
 
-  private func contacts(_ frame: inout MeadowFrame, _ poses: [Int32: Pose]) {
+  private func contacts(_ frame: inout MeadowFrame, _ poses: [Int32: Pose], _ species: [Int32: Int32]) {
     var spots = [V4]()
     if let capture = event.duel.capture, let ball = poses[401] { spots.append(capture.shadow(ball)) }
     for id in [event.allySlot, event.foeSlot, 8135, 410] where spots.count < 3 {
       guard let p = poses[id], p.scale > 0 else { continue }
-      let radius: Float = (event.foeSlot == id && event.foe.species == 288 ? 0.57 : 0.35) * p.scale
+      var radius: Float = (event.foeSlot == id && event.foe.species == 288 ? 0.57 : 0.35) * p.scale
+      if let who = species[id] {
+        let body = BattleStage.body(who, event.duel.costumes[id])
+        radius = min(1.5, max(0.14, 0.75 * min(body.half, max(body.front, body.back)))) * p.scale
+      }
       spots.append(V4(p.position.x, p.position.y, 1 / (radius * radius), 0.71 / (1 + 4 * max(0, p.lift))))
     }
     while spots.count < 3 { spots.append(.zero) }
@@ -413,6 +448,7 @@ private final class Stagehand {
       (a.phase, a.weight) = (p.phase, p.weight)
       a.eyes = (p.eyes.x, p.eyes.y)
       a.action = (p.action.x, p.action.y, p.action.z, p.action.w)
+      if palettes[slot] == nil, let id = species[slot] { a.scale *= BattleStage.body(id, event.duel.costumes[slot]).grown }
       if let bones = palettes[slot] {
         a.bones = Int32(min(bones.count, Int(SdMaxBones)))
         withUnsafeMutableBytes(of: &a.palette) { room in
@@ -478,7 +514,14 @@ private let arenaNames: [UnsafeMutablePointer<CChar>?] = arenas.map { strdup($0.
   var ok = false
   for t in 0...Int(age) {
     e.tick = 400 + t
-    if let move { var b = BattleBeat(move: move, side: side); b.age = Float(t); e.beat = b }
+    if let move {   // 1000 + n: n ticks after the blow; 2000 + n: and it was the last one
+      let after = age >= 1000
+      if after, t > 210 + Int(age) % 1000 { break }
+      var b = BattleBeat(move: move, side: side, knockout: age >= 2000)
+      b.age = Float(t)
+      if after, t >= 210 { (b.age, b.contact) = (Float(210), Float(t - 210)) }
+      e.beat = b
+    }
     ok = hand.compose(aspect)
   }
   return ok ? 1 : 0

@@ -29,7 +29,7 @@ struct SpeciesAppearance {
     // length in decimetres is a poor guide for coils and folded wings.
     var standingHeight: Float {
       guard let bounds, bounds.count == 2, bounds[1].count == 3 else { return 0 }
-      return bounds[1][1]
+      return bounds[1][1] * Stature.of(species)
     }
 
     // Each member of a pair has one stance lane, even when a broad leaf or
